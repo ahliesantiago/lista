@@ -220,6 +220,15 @@ function groupParentName(groupName: string): string | null {
   return parentCategoryNameFor(categoryOptions.value ?? [], groupName)
 }
 
+// nodes are already done-items-trailing when moveDoneToBottom is on (see
+// orderNodes() in useGroupedItemTree) - this just finds the transition
+// point to drop a "Done" heading in front of, for any such list (top-level,
+// per-group, or a parent's children)
+function isDoneSectionStart<T extends { is_done: boolean }>(nodes: T[] | null | undefined, index: number): boolean {
+  if (!nodes) return false
+  return moveDoneToBottom.value && !!nodes[index]?.is_done && (index === 0 || !nodes[index - 1]!.is_done)
+}
+
 // bullet/numbered lists have no sort/group/done-to-bottom UI at all (see
 // addPlainItem below) - they're always in live drag order, so this only
 // ever falls through to the grouped/flat read-only branches for checklist
@@ -1242,7 +1251,9 @@ async function deleteList() {
           {{ groupName }}
         </h2>
         <ul class="flex flex-col gap-2">
-          <li v-for="node in nodes" :key="node.id">
+          <template v-for="(node, i) in nodes" :key="node.id">
+            <li v-if="isDoneSectionStart(nodes, i)" class="text-muted mt-1 text-sm font-semibold">Done</li>
+            <li>
             <ListItemRow
               :item="node"
               variant="checklist"
@@ -1267,7 +1278,9 @@ async function deleteList() {
               @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
             />
             <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
-              <li v-for="child in node.children" :key="child.id">
+              <template v-for="(child, j) in node.children" :key="child.id">
+                <li v-if="isDoneSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">Done</li>
+                <li>
                 <ListItemRow
                   :item="child"
                   variant="checklist"
@@ -1291,14 +1304,18 @@ async function deleteList() {
                   @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
                   @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
                 />
-              </li>
+                </li>
+              </template>
             </ul>
-          </li>
+            </li>
+          </template>
         </ul>
       </div>
     </template>
     <ul v-else class="flex flex-col gap-2">
-      <li v-for="node in flatSortedTree" :key="node.id">
+      <template v-for="(node, i) in flatSortedTree" :key="node.id">
+        <li v-if="isDoneSectionStart(flatSortedTree, i)" class="text-muted mt-1 text-sm font-semibold">Done</li>
+        <li>
         <ListItemRow
           :item="node"
           variant="checklist"
@@ -1323,7 +1340,9 @@ async function deleteList() {
           @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
         />
         <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
-          <li v-for="child in node.children" :key="child.id">
+          <template v-for="(child, j) in node.children" :key="child.id">
+            <li v-if="isDoneSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">Done</li>
+            <li>
             <ListItemRow
               :item="child"
               variant="checklist"
@@ -1347,9 +1366,11 @@ async function deleteList() {
               @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
               @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
             />
-          </li>
+            </li>
+          </template>
         </ul>
-      </li>
+        </li>
+      </template>
     </ul>
     <p v-if="itemTree.length === 0" class="text-muted text-sm">No items yet.</p>
     </template>
