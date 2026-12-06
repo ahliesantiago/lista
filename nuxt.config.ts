@@ -1,17 +1,8 @@
 import tailwindColors from 'tailwindcss/colors'
 import { PRIMARY_COLOR_OPTIONS, PRIMARY_COLOR_SHADES } from './shared/primaryColors'
 
-// Applies the stored primary color before first paint, the same way
-// @nuxtjs/color-mode avoids a light/dark flash - without this, the page
-// always paints the default first, then visibly swaps once
-// primary-color.client.ts runs after hydration.
-//
-// The color list/shades are imported from shared/primaryColors.ts (not
-// duplicated here) so this can never drift out of sync with the app's own
-// list again. Each shade gets a real color value baked in as a fallback,
-// mirroring Nuxt UI's own colors plugin - without it, var(--color-X-Y) can
-// resolve to nothing if that CSS variable isn't actually defined, which is
-// exactly what caused colorless buttons before this fallback existed.
+// Applies the stored primary color before first paint (avoids a flash back
+// to the default), with real color values baked in as a fallback.
 function buildPrimaryColorInitScript(): string {
   const fallbacks: Record<string, Partial<Record<number, string>>> = {}
   for (const color of PRIMARY_COLOR_OPTIONS) {
@@ -78,8 +69,11 @@ export default defineNuxtConfig({
         { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
       ],
     },
-    generateSW: {
-      navigateFallback: '/',
+    // option key is `workbox`, not `generateSW` - that silently no-ops
+    workbox: {
+      // null, not omitted - @vite-pwa/nuxt defaults this to '/' otherwise,
+      // which breaks direct navigation/refresh on an SSR app like this one
+      navigateFallback: null,
       globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
     },
   },
