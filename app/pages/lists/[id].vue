@@ -416,31 +416,47 @@ const extraEditUnitOption = ref<{ id: string; name_singular: string; name_plural
 
 const { resolveItem } = useResolveMasterItem()
 
-async function addItem() {
-  if (adding.value) return // already in flight - ignore a second click/Enter
-  if (!space.value || !selectedItem.value || !selectedItem.value.name.trim()) return
+function resetAddForm() {
+  selectedItem.value = null
+  amount.value = null
+  unitId.value = null
+  size.value = ''
+  itemNotes.value = ''
+  showAddSize.value = false
+  showAddNotes.value = false
+  // force the item picker to remount: its internal search text doesn't
+  // reliably clear just from setting the external v-model to null,
+  // especially after the create-new-item path.
+  itemPickerKey.value++
+}
 
-  error.value = ''
-  adding.value = true
-
-  const { itemId, name: resolvedName } = await resolveItem(
-    space.value.id,
-    selectedItem.value,
-    addToMasterList.value,
-    itemOptions,
-  )
-
-  if (itemId && unitId.value) {
-    await supabase
-      .from('item_units')
-      .upsert({ item_id: itemId, unit_id: unitId.value }, { ignoreDuplicates: true })
+// the same master item can only make sense once per list - find an
+// existing (non-nested-duplicate) row linked to it, top-level or child
+function findNodeByItemId(itemId: string): ListItemNode | ListItemRow | null {
+  for (const parent of itemTree.value) {
+    if (parent.item_id === itemId) return parent
+    for (const child of parent.children) {
+      if (child.item_id === itemId) return child
+    }
   }
+  return null
+}
 
-  const amountValue = amount.value
-  const unitIdValue = unitId.value
-  const sizeValue = size.value.trim() || null
-  const notesValue = itemNotes.value.trim() || null
+type PendingAdd = {
+  itemId: string | null
+  resolvedName: string
+  amountValue: number | null
+  unitIdValue: string | null
+  sizeValue: string | null
+  notesValue: string | null
+}
 
+const duplicateConfirmOpen = ref(false)
+const duplicateExistingNode = ref<ListItemNode | ListItemRow | null>(null)
+const duplicatePendingAdd = ref<PendingAdd | null>(null)
+
+async function insertListItem(pending: PendingAdd) {
+  const { itemId, resolvedName, amountValue, unitIdValue, sizeValue, notesValue } = pending
   const { data: newRow, error: insertError } = await supabase
     .from('list_items')
     .insert({
@@ -457,7 +473,6 @@ async function addItem() {
     .select('id')
     .single()
 
-  adding.value = false
   if (insertError || !newRow) {
     error.value = insertError?.message ?? 'Failed to add item'
     return
@@ -484,17 +499,79 @@ async function addItem() {
     children: [],
   })
 
-  selectedItem.value = null
-  amount.value = null
-  unitId.value = null
-  size.value = ''
-  itemNotes.value = ''
-  showAddSize.value = false
-  showAddNotes.value = false
-  // force the item picker to remount: its internal search text doesn't
-  // reliably clear just from setting the external v-model to null,
-  // especially after the create-new-item path.
-  itemPickerKey.value++
+  resetAddForm()
+}
+
+async function addItem() {
+  if (adding.value) return // already in flight - ignore a second click/Enter
+  if (!space.value || !selectedItem.value || !selectedItem.value.name.trim()) return
+
+  error.value = ''
+  adding.value = true
+
+  const { itemId, name: resolvedName } = await resolveItem(
+    space.value.id,
+    selectedItem.value,
+    addToMasterList.value,
+    itemOptions,
+  )
+
+  if (itemId && unitId.value) {
+    await supabase
+      .from('item_units')
+      .upsert({ item_id: itemId, unit_id: unitId.value }, { ignoreDuplicates: true })
+  }
+
+  const pending: PendingAdd = {
+    itemId,
+    resolvedName,
+    amountValue: amount.value,
+    unitIdValue: unitId.value,
+    sizeValue: size.value.trim() || null,
+    notesValue: itemNotes.value.trim() || null,
+  }
+
+  const existing = itemId ? findNodeByItemId(itemId) : null
+  if (existing) {
+    adding.value = false
+    duplicateExistingNode.value = existing
+    duplicatePendingAdd.value = pending
+    duplicateConfirmOpen.value = true
+    return
+  }
+
+  await insertListItem(pending)
+  adding.value = false
+}
+
+async function confirmMergeDuplicate() {
+  const existing = duplicateExistingNode.value
+  const pending = duplicatePendingAdd.value
+  if (!existing || !pending) return
+
+  adding.value = true
+  const newAmount = (existing.amount ?? 0) + (pending.amountValue ?? 0)
+  const newUnitId = pending.unitIdValue ?? existing.unit?.id ?? null
+
+  await supabase.from('list_items').update({ amount: newAmount, unit_id: newUnitId }).eq('id', existing.id)
+
+  existing.amount = newAmount
+  if (newUnitId !== (existing.unit?.id ?? null)) {
+    const unitMatch = newUnitId ? unitOptions.value?.find((u) => u.id === newUnitId) ?? null : null
+    existing.unit = unitMatch ? { id: unitMatch.id, name_singular: unitMatch.name_singular, name_plural: unitMatch.name_plural } : null
+  }
+
+  duplicateConfirmOpen.value = false
+  duplicateExistingNode.value = null
+  duplicatePendingAdd.value = null
+  resetAddForm()
+  adding.value = false
+}
+
+function cancelDuplicateAdd() {
+  duplicateConfirmOpen.value = false
+  duplicateExistingNode.value = null
+  duplicatePendingAdd.value = null
 }
 
 const plainItemName = ref('')
@@ -1276,6 +1353,29 @@ async function deleteList() {
     </ul>
     <p v-if="itemTree.length === 0" class="text-muted text-sm">No items yet.</p>
     </template>
+
+    <UModal v-model:open="duplicateConfirmOpen" title="Already on this list" :dismissible="!adding">
+      <template #body>
+        <div v-if="duplicateExistingNode && duplicatePendingAdd" class="flex flex-col gap-3">
+          <p class="text-sm">
+            <span class="font-medium">{{ duplicatePendingAdd.resolvedName }}</span> is already on this list
+            <template v-if="duplicateExistingNode.amount != null">
+              ({{ duplicateExistingNode.amount }}<span v-if="duplicateExistingNode.unit">
+                {{ ' ' + duplicateExistingNode.unit.name_singular }}</span>).
+            </template>
+            <template v-else>.</template>
+            Add
+            <template v-if="duplicatePendingAdd.amountValue != null">{{ duplicatePendingAdd.amountValue }}</template>
+            <template v-else>it</template>
+            to the existing quantity?
+          </p>
+          <div class="flex gap-2">
+            <UButton :loading="adding" @click="confirmMergeDuplicate">Add to existing quantity</UButton>
+            <UButton variant="ghost" :disabled="adding" @click="cancelDuplicateAdd">Cancel</UButton>
+          </div>
+        </div>
+      </template>
+    </UModal>
 
     <UModal v-model:open="bulkReviewOpen" title="Review pasted items" :dismissible="!bulkSubmitting">
       <template #body>
