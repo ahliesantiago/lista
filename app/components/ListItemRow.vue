@@ -21,6 +21,7 @@ type ItemRow = {
     recipe: { name: string } | null
   }[]
   item: {
+    name: string
     item_categories: {
       is_primary: boolean
       is_primary_subcategory: boolean
@@ -78,6 +79,12 @@ const emit = defineEmits<{
 
 const isEditing = computed(() => props.editingId === props.item.id)
 
+// list_items.name is a snapshot taken when the item was added - for an
+// item linked to the master list, the current master name should win
+// (the list page doesn't even let you rename a linked item locally).
+// Only a list-only item (no master link) actually owns its name.
+const displayName = computed(() => props.item.item?.name ?? props.item.name)
+
 const mainCategories = computed(() => props.item.item?.item_categories.filter((ic) => !ic.categories?.parent_id) ?? [])
 const subcategories = computed(() => props.item.item?.item_categories.filter((ic) => ic.categories?.parent_id) ?? [])
 
@@ -129,7 +136,7 @@ const editUnitOptionsForAmount = computed(() => {
         <label v-if="bulkEditMode" class="flex flex-1 items-center gap-3">
           <UCheckbox color="neutral" :model-value="selected" @update:model-value="emit('toggle-select')" />
           <span :class="{ 'text-muted line-through': variant === 'checklist' && item.is_done }">
-            {{ item.name }}
+            {{ displayName }}
             <template v-if="variant === 'checklist'">
               <span v-if="item.amount != null" class="text-muted text-sm">
                 {{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>
@@ -145,13 +152,13 @@ const editUnitOptionsForAmount = computed(() => {
 
         <template v-else-if="variant === 'plain'">
           <span class="text-muted w-5 shrink-0 text-center">{{ marker }}</span>
-          <span class="flex-1">{{ item.name }}</span>
+          <span class="flex-1">{{ displayName }}</span>
         </template>
 
         <label v-else class="flex flex-1 items-center gap-3">
           <UCheckbox color="primary" :model-value="item.is_done" @update:model-value="emit('toggle-done')" />
           <span :class="{ 'text-muted line-through': item.is_done }">
-            {{ item.name }}
+            {{ displayName }}
             <span v-if="item.amount != null" class="text-muted text-sm">
               {{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>
             </span>
@@ -299,7 +306,7 @@ const editUnitOptionsForAmount = computed(() => {
 
     <div v-else-if="draft" class="flex flex-col gap-2">
       <UInput v-if="variant === 'plain' || draft.isListOnly" v-model="draft.name" placeholder="Name" />
-      <span v-else class="font-medium">{{ item.name }}</span>
+      <span v-else class="font-medium">{{ displayName }}</span>
       <div v-if="variant === 'checklist'" class="flex flex-wrap items-center gap-1">
         <UInputNumber
           v-model="draft.amount"
