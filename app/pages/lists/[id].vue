@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import draggable from 'vuedraggable'
 import type { TreeGroupBy, TreeSortBy } from '~/composables/useGroupedItemTree'
+
+// vuedraggable's UMD bundle touches browser globals at module-eval time and
+// crashes outright in the Cloudflare Workers SSR runtime (no such globals
+// there) - deferring the import to the client, behind ClientOnly below, is
+// the only way to keep the module out of the server bundle's eval path
+const draggable = defineAsyncComponent(() => import('vuedraggable'))
 
 type Option = { id: string; name: string; plural_name?: string | null }
 type ItemOption = Option & {
@@ -1161,6 +1166,7 @@ async function deleteList() {
     </form>
 
     <template v-if="isLiveCustomOrder">
+      <ClientOnly>
       <draggable
         v-model="itemTree"
         item-key="id"
@@ -1238,6 +1244,68 @@ async function deleteList() {
           </li>
         </template>
       </draggable>
+      <template #fallback>
+        <!-- vuedraggable is client-only (see import above) - this static,
+             non-reorderable render is what SSR/pre-hydration shows instead;
+             it's the same markup as the plain flatSortedTree branch below,
+             which is equivalent to itemTree under isLiveCustomOrder's
+             conditions (custom sort, no grouping, nothing moved to bottom) -->
+        <ul class="flex flex-col gap-2">
+          <li v-for="node in flatSortedTree" :key="node.id">
+            <ListItemRow
+              :item="node"
+              :variant="list.list_type === 'checklist' ? 'checklist' : 'plain'"
+              :marker="markerFor(itemTree.indexOf(node), 0)"
+              :nest-button="null"
+              :reorderable="false"
+              :editable="viewMode === 'edit'"
+              :editing-id="editingItemId"
+              :bulk-edit-mode="bulkEditMode"
+              :selected="selectedItemIds.has(node.id)"
+              v-model:draft="editDraft"
+              :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
+              :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
+              @toggle-done="toggleDone(node.id, node.is_done)"
+              @toggle-select="toggleItemSelected(node.id)"
+              @start-edit="startEdit(node)"
+              @cancel-edit="cancelEdit"
+              @save-edit="saveEdit(node.id)"
+              @remove="removeItem(node.id)"
+              @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
+              @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
+              @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
+            />
+            <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
+              <li v-for="child in node.children" :key="child.id">
+                <ListItemRow
+                  :item="child"
+                  :variant="list.list_type === 'checklist' ? 'checklist' : 'plain'"
+                  :marker="markerFor(node.children.indexOf(child), 1)"
+                  :nest-button="null"
+                  :reorderable="false"
+                  :editable="viewMode === 'edit'"
+                  :editing-id="editingItemId"
+                  :bulk-edit-mode="bulkEditMode"
+                  :selected="selectedItemIds.has(child.id)"
+                  v-model:draft="editDraft"
+                  :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
+                  :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
+                  @toggle-done="toggleDone(child.id, child.is_done)"
+                  @toggle-select="toggleItemSelected(child.id)"
+                  @start-edit="startEdit(child)"
+                  @cancel-edit="cancelEdit"
+                  @save-edit="saveEdit(child.id)"
+                  @remove="removeItem(child.id)"
+                  @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
+                  @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
+                  @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
+                />
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </template>
+      </ClientOnly>
     </template>
     <template v-else-if="groupedTree">
       <div v-for="[groupName, nodes] in groupedTree" :key="groupName" class="mb-4">

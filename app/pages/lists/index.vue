@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import draggable from 'vuedraggable'
+// vuedraggable's UMD bundle touches browser globals at module-eval time and
+// crashes outright in the Cloudflare Workers SSR runtime (no such globals
+// there) - deferring the import to the client, behind ClientOnly below, is
+// the only way to keep the module out of the server bundle's eval path
+const draggable = defineAsyncComponent(() => import('vuedraggable'))
 
 type Option = { id: string; name: string }
 type CategoryOption = { id: string; name: string; parent_id: string | null }
@@ -255,8 +259,8 @@ async function deleteList(id: string) {
       </div>
     </div>
 
+    <ClientOnly v-if="sortBy === 'custom'">
     <draggable
-      v-if="sortBy === 'custom'"
       v-model="customOrderList"
       item-key="id"
       tag="ul"
@@ -314,6 +318,56 @@ async function deleteList(id: string) {
         <p v-if="customOrderList.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</p>
       </template>
     </draggable>
+    <template #fallback>
+      <!-- vuedraggable is client-only (see import above) - this static,
+           non-reorderable render is what SSR/pre-hydration shows instead,
+           same markup as the plain visibleLists branch further down -->
+      <ul class="flex flex-col gap-2">
+        <li
+          v-for="list in visibleLists"
+          :key="list.id"
+          class="flex items-center justify-between rounded border border-default px-3 py-2"
+        >
+          <NuxtLink :to="`/lists/${list.id}`" class="flex-1">
+            <span class="font-medium">{{ list.name }}</span>
+            <UBadge v-if="typeTab === 'all'" size="sm" variant="subtle" :color="LIST_TYPE_COLORS[list.list_type]" class="ml-2">
+              {{ LIST_TYPE_LABELS[list.list_type] }}
+            </UBadge>
+            <UBadge
+              v-for="lc in list.list_categories"
+              :key="lc.categories!.id"
+              size="sm"
+              :variant="lc.categories!.parent_id ? 'subtle' : 'solid'"
+              class="ml-2"
+            >
+              {{ lc.categories!.name }}
+            </UBadge>
+            <UBadge v-for="t in list.list_tags" :key="t.tags!.id" size="sm" variant="outline" class="ml-2">
+              {{ t.tags!.name }}
+            </UBadge>
+          </NuxtLink>
+          <div class="flex items-center gap-2">
+            <UButton
+              v-if="list.status === 'active'"
+              size="sm"
+              variant="ghost"
+              icon="i-lucide-archive"
+              @click="setStatus(list.id, 'archived')"
+            />
+            <UButton
+              v-else
+              size="sm"
+              variant="ghost"
+              icon="i-lucide-archive-restore"
+              @click="setStatus(list.id, 'active')"
+            />
+            <UButton size="sm" variant="ghost" color="error" icon="i-lucide-trash-2" @click="deleteList(list.id)" />
+          </div>
+        </li>
+        <li v-if="visibleLists.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</li>
+      </ul>
+    </template>
+    </ClientOnly>
 
     <template v-else-if="groupedLists">
       <div v-for="[groupName, groupLists] in groupedLists" :key="groupName" class="mb-4">
