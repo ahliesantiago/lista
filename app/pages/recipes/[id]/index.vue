@@ -330,6 +330,8 @@ const { data: activeLists } = await useAsyncData('pantry-active-lists', async ()
   return data
 })
 
+const { addIngredientsToList } = useAddIngredientsToList()
+
 const listPicker = ref<Option | null>(null)
 const addingToList = ref(false)
 const addToListError = ref('')
@@ -362,66 +364,51 @@ async function addRecipeToList() {
     activeLists.value = [...(activeLists.value ?? []), data]
   }
 
-  let addedCount = 0
-  let mergedCount = 0
-
-  for (const ing of ingredients.value) {
-    if (!ing.item) continue
-    const { data: existingRows } = await supabase
-      .from('list_items')
-      .select('id, amount, unit_id')
-      .eq('list_id', listId)
-      .eq('item_id', ing.item.id)
-      .is('deleted_at', null)
-    const existing = existingRows?.[0]
-
-    let listItemId: string
-    if (existing) {
-      const unitsMatch = (existing.unit_id ?? null) === (ing.unit?.id ?? null)
-      if (unitsMatch && (existing.amount != null || ing.quantity != null)) {
-        const newAmount = (existing.amount ?? 0) + (ing.quantity ?? 0)
-        await supabase.from('list_items').update({ amount: newAmount }).eq('id', existing.id)
-      }
-      if (unitsMatch) mergedCount++
-      listItemId = existing.id
-    } else {
-      const { data: newRow } = await supabase
-        .from('list_items')
-        .insert({
-          list_id: listId,
-          item_id: ing.item.id,
-          name: ing.item.name,
-          amount: ing.quantity,
-          unit_id: ing.unit?.id ?? null,
-        })
-        .select('id')
-        .single()
-      if (!newRow) continue
-      listItemId = newRow.id
-      addedCount++
-    }
-
-    await supabase.from('list_item_sources').insert({
-      list_item_id: listItemId,
-      recipe_id: recipeId,
-      quantity: ing.quantity,
-      unit_id: ing.unit?.id ?? null,
-    })
-  }
+  const { added, merged } = await addIngredientsToList(listId, recipeId, ingredients.value)
 
   addingToList.value = false
-  addToListResult.value = `Added to "${listName}": ${addedCount} new, ${mergedCount} merged.`
+  addToListResult.value = `Added to "${listName}": ${added} new, ${merged} merged.`
   listPicker.value = null
 }
 
 // --- mark as cooked: deduct each ingredient from matching pantry stock,
 // exact item+unit match only - no conversion, mismatches are skipped ---
+// also logs a meal_plans row for today so "last cooked"/cook-frequency
+// below stays accurate even for a cook that was never scheduled on the
+// meal planner - that table is the single source both features read from
 
 const markingCooked = ref(false)
 const markCookedResult = ref('')
+const markCookedOpen = ref(false)
+const cookedDate = ref(new Date().toLocaleDateString('en-CA'))
+watch(markCookedOpen, (open) => {
+  if (open) cookedDate.value = new Date().toLocaleDateString('en-CA')
+})
+
+const { data: cookHistory, refresh: refreshCookHistory } = await useAsyncData(
+  `recipe-cook-history-${recipeId}`,
+  async () => {
+    const { data, error } = await supabase
+      .from('meal_plans')
+      .select('planned_date')
+      .eq('recipe_id', recipeId)
+      .eq('is_cooked', true)
+      .order('planned_date', { ascending: false })
+    if (error) throw error
+    return data
+  },
+)
+const lastCookedDate = computed(() => cookHistory.value?.[0]?.planned_date ?? null)
+const cookCount = computed(() => cookHistory.value?.length ?? 0)
+function formatPlannedDate(dateKey: string) {
+  // "T00:00:00" forces local-time parsing - new Date("YYYY-MM-DD") alone is
+  // parsed as UTC midnight, which renders as the wrong calendar day in any
+  // timezone behind UTC
+  return new Date(`${dateKey}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
 
 async function markAsCooked() {
-  if (!ingredients.value) return
+  if (!ingredients.value || !space.value) return
   markingCooked.value = true
   markCookedResult.value = ''
   let deducted = 0
@@ -446,7 +433,16 @@ async function markAsCooked() {
     }
   }
 
+  await supabase.from('meal_plans').insert({
+    space_id: space.value.id,
+    recipe_id: recipeId,
+    planned_date: cookedDate.value,
+    is_cooked: true,
+  })
+  await refreshCookHistory()
+
   markingCooked.value = false
+  markCookedOpen.value = false
   markCookedResult.value = `Deducted ${deducted} of ${ingredients.value.length} ingredients from pantry; ${skipped} skipped — no matching stock or unit.`
 }
 
@@ -687,6 +683,10 @@ async function saveEditStep(id: string) {
           <span v-if="totalTime"> &middot; Total {{ totalTime }}m</span>
           <span v-if="servings"> &middot; {{ servings }}</span>
         </p>
+        <p v-if="lastCookedDate" class="text-muted mb-2 text-sm">
+          Last cooked {{ formatPlannedDate(lastCookedDate) }} &middot; Cooked {{ cookCount }}
+          time{{ cookCount === 1 ? '' : 's' }}
+        </p>
         <div class="flex flex-wrap gap-1">
           <UBadge v-for="c in selectedCategories" :key="c.id" size="sm" variant="solid">{{ c.name }}</UBadge>
           <UBadge v-for="c in selectedSubcategories" :key="c.id" size="sm" variant="subtle">{{ c.name }}</UBadge>
@@ -845,7 +845,15 @@ async function saveEditStep(id: string) {
         <p v-if="addToListResult" class="text-muted max-w-40 text-right text-xs">{{ addToListResult }}</p>
         <p v-if="addToListError" class="max-w-40 text-right text-xs text-red-500">{{ addToListError }}</p>
 
-        <UButton size="sm" variant="outline" :loading="markingCooked" @click="markAsCooked">Mark as cooked</UButton>
+        <UPopover v-model:open="markCookedOpen">
+          <UButton size="sm" variant="outline" :loading="markingCooked">Mark as cooked</UButton>
+          <template #content>
+            <div class="flex w-56 flex-col gap-2 p-3">
+              <UInput v-model="cookedDate" type="date" />
+              <UButton size="sm" block :loading="markingCooked" @click="markAsCooked">Confirm</UButton>
+            </div>
+          </template>
+        </UPopover>
         <p v-if="markCookedResult" class="text-muted max-w-40 text-right text-xs">{{ markCookedResult }}</p>
 
         <UButton size="sm" variant="outline" color="error" @click="deleteRecipe">Delete recipe</UButton>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+type Option = { id: string; name: string }
 type RecipeOption = { id: string; name: string }
 type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack'
 
@@ -137,17 +138,118 @@ async function removeMeal(id: string) {
   await supabase.from('meal_plans').delete().eq('id', id)
   await refresh()
 }
+
+// --- generate a grocery list from this week's plan - reuses the same
+// per-ingredient merge/provenance logic as the single-recipe "add to list"
+// flow on the recipe page, just applied once per planned occurrence (a
+// recipe planned twice this week needs its ingredients added twice) ---
+
+const { addIngredientsToList } = useAddIngredientsToList()
+
+const { data: activeLists } = await useAsyncData('meal-plan-active-lists', async () => {
+  const { data, error: fetchError } = await supabase
+    .from('lists')
+    .select('id, name')
+    .eq('status', 'active')
+    .is('deleted_at', null)
+    .order('name')
+  if (fetchError) throw fetchError
+  return data
+})
+
+const generateListOpen = ref(false)
+const groceryListPicker = ref<Option | null>(null)
+const generatingList = ref(false)
+const generateListError = ref('')
+const generateListResult = ref('')
+
+function onCreateGroceryListOption(searchTerm: string) {
+  groceryListPicker.value = { id: '', name: searchTerm }
+}
+
+function openGenerateList() {
+  groceryListPicker.value = null
+  generateListError.value = ''
+  generateListResult.value = ''
+  generateListOpen.value = true
+}
+
+async function generateGroceryList() {
+  if (generatingList.value || !groceryListPicker.value || !groceryListPicker.value.name.trim() || !space.value) return
+  generateListError.value = ''
+  generateListResult.value = ''
+  generatingList.value = true
+
+  const entries = (mealPlans.value ?? []).filter((m) => m.recipe)
+  if (entries.length === 0) {
+    generatingList.value = false
+    generateListError.value = 'No recipes planned this week.'
+    return
+  }
+
+  let listId = groceryListPicker.value.id
+  const listName = groceryListPicker.value.name.trim()
+  if (!listId) {
+    const { data, error: insertError } = await supabase
+      .from('lists')
+      .insert({ space_id: space.value.id, name: listName })
+      .select('id, name')
+      .single()
+    if (insertError || !data) {
+      generatingList.value = false
+      generateListError.value = insertError?.message ?? 'Failed to create list'
+      return
+    }
+    listId = data.id
+    activeLists.value = [...(activeLists.value ?? []), data]
+  }
+
+  const recipeIds = [...new Set(entries.map((e) => e.recipe!.id))]
+  const { data: allIngredients, error: ingredientsError } = await supabase
+    .from('recipe_ingredients')
+    .select('recipe_id, quantity, item:items!recipe_ingredients_item_id_fkey(id, name), unit:units(id)')
+    .in('recipe_id', recipeIds)
+  if (ingredientsError) {
+    generatingList.value = false
+    generateListError.value = ingredientsError.message
+    return
+  }
+
+  const ingredientsByRecipe = new Map<string, NonNullable<typeof allIngredients>>()
+  for (const ing of allIngredients ?? []) {
+    const existing = ingredientsByRecipe.get(ing.recipe_id)
+    if (existing) existing.push(ing)
+    else ingredientsByRecipe.set(ing.recipe_id, [ing])
+  }
+
+  let totalAdded = 0
+  let totalMerged = 0
+  for (const entry of entries) {
+    if (!entry.recipe) continue
+    const recipeIngredients = ingredientsByRecipe.get(entry.recipe.id) ?? []
+    const { added, merged } = await addIngredientsToList(listId, entry.recipe.id, recipeIngredients)
+    totalAdded += added
+    totalMerged += merged
+  }
+
+  generatingList.value = false
+  generateListResult.value = `Added to "${listName}": ${totalAdded} new, ${totalMerged} merged.`
+  groceryListPicker.value = null
+}
 </script>
 
 <template>
   <div class="mx-auto max-w-6xl">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h1 class="text-lg font-semibold">Meal Plan</h1>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <UButton size="sm" variant="ghost" icon="i-lucide-chevron-left" @click="goToPreviousWeek" />
         <UButton size="sm" variant="outline" @click="goToToday">Today</UButton>
         <span class="text-muted text-sm">{{ weekRangeLabel }}</span>
         <UButton size="sm" variant="ghost" icon="i-lucide-chevron-right" @click="goToNextWeek" />
+        <UButton size="sm" variant="outline" icon="i-lucide-shopping-cart" @click="openGenerateList">
+          Generate grocery list
+        </UButton>
       </div>
     </div>
 
@@ -221,6 +323,34 @@ async function removeMeal(id: string) {
           <div class="flex gap-2">
             <UButton :loading="addingMeal" :disabled="!addRecipe" @click="submitAddMeal">Add</UButton>
             <UButton variant="ghost" :disabled="addingMeal" @click="addMealOpen = false">Cancel</UButton>
+          </div>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="generateListOpen" title="Generate grocery list">
+      <template #body>
+        <div class="flex flex-col gap-3">
+          <p class="text-muted text-sm">
+            Pulls every ingredient from the recipes planned for {{ weekRangeLabel }} into one list, consolidating
+            quantities and noting which recipe each came from.
+          </p>
+          <AutoCloseInputMenu
+            v-model="groceryListPicker"
+            :items="activeLists ?? []"
+            create-item
+            label-key="name"
+            placeholder="Pick or name a list"
+            class="w-full"
+            @create="onCreateGroceryListOption"
+          />
+          <p v-if="generateListError" class="text-sm text-red-500">{{ generateListError }}</p>
+          <p v-if="generateListResult" class="text-muted text-sm">{{ generateListResult }}</p>
+          <div class="flex gap-2">
+            <UButton :loading="generatingList" :disabled="!groceryListPicker" @click="generateGroceryList">
+              Generate
+            </UButton>
+            <UButton variant="ghost" :disabled="generatingList" @click="generateListOpen = false">Close</UButton>
           </div>
         </div>
       </template>
