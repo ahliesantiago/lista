@@ -5,9 +5,10 @@ const { data: currentSpace } = await useCurrentSpace()
 const { data: activeLists } = await useAsyncData('dashboard-lists', async () => {
   const { data, error } = await supabase
     .from('lists')
-    .select('id, name')
+    .select('id, name, is_pinned')
     .eq('status', 'active')
     .is('deleted_at', null)
+    .order('is_pinned', { ascending: false })
     .order('updated_at', { ascending: false })
   if (error) throw error
   return data
@@ -59,30 +60,30 @@ const householdTiles = [
 
     <!-- Lists & Recipes -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div class="rounded border border-default p-4">
-        <h3 class="mb-2 font-medium">Lists</h3>
+      <div class="rounded border border-default p-5" :class="{ 'sm:col-span-2': !favoriteRecipes?.length }">
+        <h3 class="mb-3 text-base font-semibold">Lists</h3>
         <p v-if="!activeLists?.length" class="text-muted mb-3 text-sm">No active lists yet.</p>
-        <ul v-else class="mb-3 flex flex-col gap-1 text-sm">
-          <li v-for="l in activeLists.slice(0, 3)" :key="l.id">
+        <ul v-else class="mb-3 flex flex-col gap-1.5 text-sm">
+          <li v-for="l in activeLists.slice(0, 6)" :key="l.id" class="flex items-center gap-1.5">
+            <UIcon v-if="l.is_pinned" name="i-lucide-pin" class="text-muted size-3.5 shrink-0" />
             <NuxtLink :to="`/lists/${l.id}`" class="hover:text-primary">{{ l.name }}</NuxtLink>
           </li>
         </ul>
-        <p v-if="activeLists && activeLists.length > 3" class="text-muted mb-3 text-xs">
-          +{{ activeLists.length - 3 }} more
+        <p v-if="activeLists && activeLists.length > 6" class="text-muted mb-3 text-xs">
+          +{{ activeLists.length - 6 }} more
         </p>
         <UButton to="/lists" variant="outline" size="sm" block>View all lists</UButton>
       </div>
 
-      <div class="rounded border border-default p-4">
-        <h3 class="mb-2 font-medium">Favorite recipes</h3>
-        <p v-if="!favoriteRecipes?.length" class="text-muted mb-3 text-sm">No favorites yet.</p>
-        <ul v-else class="mb-3 flex flex-col gap-1 text-sm">
-          <li v-for="r in favoriteRecipes.slice(0, 3)" :key="r.id">
+      <div v-if="favoriteRecipes?.length" class="rounded border border-default p-5">
+        <h3 class="mb-3 text-base font-semibold">Favorite recipes</h3>
+        <ul class="mb-3 flex flex-col gap-1.5 text-sm">
+          <li v-for="r in favoriteRecipes.slice(0, 6)" :key="r.id">
             <NuxtLink :to="`/recipes/${r.id}`" class="hover:text-primary">{{ r.name }}</NuxtLink>
           </li>
         </ul>
-        <p v-if="favoriteRecipes && favoriteRecipes.length > 3" class="text-muted mb-3 text-xs">
-          +{{ favoriteRecipes.length - 3 }} more
+        <p v-if="favoriteRecipes.length > 6" class="text-muted mb-3 text-xs">
+          +{{ favoriteRecipes.length - 6 }} more
         </p>
         <UButton to="/recipes" variant="outline" size="sm" block>View all recipes</UButton>
       </div>

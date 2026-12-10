@@ -15,9 +15,10 @@ const { data: lists, refresh } = await useAsyncData('lists', async () => {
   const { data, error } = await supabase
     .from('lists')
     .select(`
-      id, name, status, created_at, sort_order, list_type,
+      id, name, status, created_at, sort_order, list_type, is_pinned, notes,
       list_categories(categories(id, name, parent_id)),
-      list_tags(tags(id, name))
+      list_tags(tags(id, name)),
+      list_items(id, name, is_done, sort_order, deleted_at)
     `)
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
@@ -90,9 +91,14 @@ const filteredLists = computed(() => {
   return list
 })
 
+// pinned lists get their own section above everything else, regardless of
+// sort/group - the rest of the controls below only ever see the remainder
+const pinnedLists = computed(() => filteredLists.value.filter((l) => l.is_pinned))
+const unpinnedLists = computed(() => filteredLists.value.filter((l) => !l.is_pinned))
+
 const { sortBy, groupBy, sortOptions, groupOptions, sortedItems: visibleLists, groupedItems: groupedLists } =
   useListControls<ListRow>(
-    filteredLists,
+    unpinnedLists,
     {
       custom: { label: 'Custom order', compare: (a, b) => a.sort_order - b.sort_order },
       'name-asc': { label: 'Name (A–Z)', compare: (a, b) => a.name.localeCompare(b.name) },
@@ -173,6 +179,13 @@ async function setStatus(id: string, status: 'active' | 'archived') {
   await refresh()
 }
 
+async function togglePinned(id: string, isPinned: boolean) {
+  await supabase.from('lists').update({ is_pinned: !isPinned }).eq('id', id)
+  await refresh()
+}
+
+const displayMode = ref<'row' | 'tile'>('row')
+
 async function deleteList(id: string) {
   const deletedAt = new Date().toISOString()
   await supabase.from('lists').update({ deleted_at: deletedAt }).eq('id', id)
@@ -182,7 +195,7 @@ async function deleteList(id: string) {
 </script>
 
 <template>
-  <div class="mx-auto max-w-2xl">
+  <div class="mx-auto max-w-4xl">
     <form class="mb-1 flex gap-2" @submit.prevent="createList">
       <UInput v-model="newName" placeholder="New list name" required class="flex-1" />
       <USelect v-model="newListType" :items="listTypeOptions" value-key="value" class="w-40" />
@@ -223,6 +236,20 @@ async function deleteList(id: string) {
           <UIcon name="i-lucide-archive" class="sm:hidden" />
           <span class="hidden sm:inline">Archived</span>
         </UButton>
+        <UButton
+          size="sm"
+          :variant="displayMode === 'row' ? 'solid' : 'ghost'"
+          icon="i-lucide-rows-3"
+          title="List view"
+          @click="displayMode = 'row'"
+        />
+        <UButton
+          size="sm"
+          :variant="displayMode === 'tile' ? 'solid' : 'ghost'"
+          icon="i-lucide-layout-grid"
+          title="Tile view"
+          @click="displayMode = 'tile'"
+        />
       </div>
     </div>
 
@@ -259,60 +286,48 @@ async function deleteList(id: string) {
       </div>
     </div>
 
+    <div v-if="pinnedLists.length > 0" class="mb-4">
+      <h2 class="mb-2 flex items-center gap-1 text-sm font-semibold text-muted">
+        <UIcon name="i-lucide-pin" class="size-3.5" /> Pinned
+      </h2>
+      <div :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'">
+        <ListCard
+          v-for="list in pinnedLists"
+          :key="list.id"
+          :list="list"
+          :display-mode="displayMode"
+          :show-type-badge="typeTab === 'all'"
+          :type-label="LIST_TYPE_LABELS[list.list_type]!"
+          :type-color="LIST_TYPE_COLORS[list.list_type]!"
+          :draggable-handle="false"
+          @toggle-pin="togglePinned(list.id, list.is_pinned)"
+          @set-status="(status) => setStatus(list.id, status)"
+          @delete="deleteList(list.id)"
+        />
+      </div>
+    </div>
+
     <ClientOnly v-if="sortBy === 'custom'">
     <draggable
       v-model="customOrderList"
       item-key="id"
-      tag="ul"
-      class="flex flex-col gap-2"
+      :tag="displayMode === 'tile' ? 'div' : 'ul'"
+      :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'"
       handle=".drag-handle"
       @change="onListReorder"
     >
       <template #item="{ element: list }">
-        <li class="flex items-center justify-between rounded border border-default px-3 py-2">
-          <UIcon name="i-lucide-grip-vertical" class="drag-handle mr-2 shrink-0 cursor-grab text-muted" />
-          <NuxtLink :to="`/lists/${list.id}`" class="flex-1">
-            <span class="font-medium">{{ list.name }}</span>
-            <UBadge v-if="typeTab === 'all'" size="sm" variant="subtle" :color="LIST_TYPE_COLORS[list.list_type]" class="ml-2">
-              {{ LIST_TYPE_LABELS[list.list_type] }}
-            </UBadge>
-            <UBadge
-              v-for="lc in list.list_categories"
-              :key="lc.categories!.id"
-              size="sm"
-              :variant="lc.categories!.parent_id ? 'subtle' : 'solid'"
-              class="ml-2"
-            >
-              {{ lc.categories!.name }}
-            </UBadge>
-            <UBadge v-for="t in list.list_tags" :key="t.tags!.id" size="sm" variant="outline" class="ml-2">
-              {{ t.tags!.name }}
-            </UBadge>
-          </NuxtLink>
-          <div class="flex items-center gap-2">
-            <UButton
-              v-if="list.status === 'active'"
-              size="sm"
-              variant="ghost"
-              icon="i-lucide-archive"
-              @click="setStatus(list.id, 'archived')"
-            />
-            <UButton
-              v-else
-              size="sm"
-              variant="ghost"
-              icon="i-lucide-archive-restore"
-              @click="setStatus(list.id, 'active')"
-            />
-            <UButton
-              size="sm"
-              variant="ghost"
-              color="error"
-              icon="i-lucide-trash-2"
-              @click="deleteList(list.id)"
-            />
-          </div>
-        </li>
+        <ListCard
+          :list="list"
+          :display-mode="displayMode"
+          :show-type-badge="typeTab === 'all'"
+          :type-label="LIST_TYPE_LABELS[list.list_type]!"
+          :type-color="LIST_TYPE_COLORS[list.list_type]!"
+          :draggable-handle="displayMode === 'row'"
+          @toggle-pin="togglePinned(list.id, list.is_pinned)"
+          @set-status="(status) => setStatus(list.id, status)"
+          @delete="deleteList(list.id)"
+        />
       </template>
       <template #footer>
         <p v-if="customOrderList.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</p>
@@ -322,152 +337,62 @@ async function deleteList(id: string) {
       <!-- vuedraggable is client-only (see import above) - this static,
            non-reorderable render is what SSR/pre-hydration shows instead,
            same markup as the plain visibleLists branch further down -->
-      <ul class="flex flex-col gap-2">
-        <li
+      <div :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'">
+        <ListCard
           v-for="list in visibleLists"
           :key="list.id"
-          class="flex items-center justify-between rounded border border-default px-3 py-2"
-        >
-          <NuxtLink :to="`/lists/${list.id}`" class="flex-1">
-            <span class="font-medium">{{ list.name }}</span>
-            <UBadge v-if="typeTab === 'all'" size="sm" variant="subtle" :color="LIST_TYPE_COLORS[list.list_type]" class="ml-2">
-              {{ LIST_TYPE_LABELS[list.list_type] }}
-            </UBadge>
-            <UBadge
-              v-for="lc in list.list_categories"
-              :key="lc.categories!.id"
-              size="sm"
-              :variant="lc.categories!.parent_id ? 'subtle' : 'solid'"
-              class="ml-2"
-            >
-              {{ lc.categories!.name }}
-            </UBadge>
-            <UBadge v-for="t in list.list_tags" :key="t.tags!.id" size="sm" variant="outline" class="ml-2">
-              {{ t.tags!.name }}
-            </UBadge>
-          </NuxtLink>
-          <div class="flex items-center gap-2">
-            <UButton
-              v-if="list.status === 'active'"
-              size="sm"
-              variant="ghost"
-              icon="i-lucide-archive"
-              @click="setStatus(list.id, 'archived')"
-            />
-            <UButton
-              v-else
-              size="sm"
-              variant="ghost"
-              icon="i-lucide-archive-restore"
-              @click="setStatus(list.id, 'active')"
-            />
-            <UButton size="sm" variant="ghost" color="error" icon="i-lucide-trash-2" @click="deleteList(list.id)" />
-          </div>
-        </li>
-        <li v-if="visibleLists.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</li>
-      </ul>
+          :list="list"
+          :display-mode="displayMode"
+          :show-type-badge="typeTab === 'all'"
+          :type-label="LIST_TYPE_LABELS[list.list_type]!"
+          :type-color="LIST_TYPE_COLORS[list.list_type]!"
+          :draggable-handle="false"
+          @toggle-pin="togglePinned(list.id, list.is_pinned)"
+          @set-status="(status) => setStatus(list.id, status)"
+          @delete="deleteList(list.id)"
+        />
+        <p v-if="visibleLists.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</p>
+      </div>
     </template>
     </ClientOnly>
 
     <template v-else-if="groupedLists">
       <div v-for="[groupName, groupLists] in groupedLists" :key="groupName" class="mb-4">
         <h2 class="mb-2 text-sm font-semibold text-muted">{{ groupName }}</h2>
-        <ul class="flex flex-col gap-2">
-          <li
+        <div :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'">
+          <ListCard
             v-for="list in groupLists"
             :key="list.id"
-            class="flex items-center justify-between rounded border border-default px-3 py-2"
-          >
-            <NuxtLink :to="`/lists/${list.id}`" class="flex-1">
-              <span class="font-medium">{{ list.name }}</span>
-              <UBadge v-if="typeTab === 'all'" size="sm" variant="subtle" :color="LIST_TYPE_COLORS[list.list_type]" class="ml-2">
-                {{ LIST_TYPE_LABELS[list.list_type] }}
-              </UBadge>
-              <UBadge
-                v-for="lc in list.list_categories"
-                :key="lc.categories!.id"
-                size="sm"
-                :variant="lc.categories!.parent_id ? 'subtle' : 'solid'"
-                class="ml-2"
-              >
-                {{ lc.categories!.name }}
-              </UBadge>
-              <UBadge v-for="t in list.list_tags" :key="t.tags!.id" size="sm" variant="outline" class="ml-2">
-                {{ t.tags!.name }}
-              </UBadge>
-            </NuxtLink>
-            <div class="flex items-center gap-2">
-              <UButton
-                v-if="list.status === 'active'"
-                size="sm"
-                variant="ghost"
-                icon="i-lucide-archive"
-                @click="setStatus(list.id, 'archived')"
-              />
-              <UButton
-                v-else
-                size="sm"
-                variant="ghost"
-                icon="i-lucide-archive-restore"
-                @click="setStatus(list.id, 'active')"
-              />
-              <UButton
-                size="sm"
-                variant="ghost"
-                color="error"
-                icon="i-lucide-trash-2"
-                @click="deleteList(list.id)"
-              />
-            </div>
-          </li>
-        </ul>
+            :list="list"
+            :display-mode="displayMode"
+            :show-type-badge="typeTab === 'all'"
+            :type-label="LIST_TYPE_LABELS[list.list_type]!"
+            :type-color="LIST_TYPE_COLORS[list.list_type]!"
+            :draggable-handle="false"
+            @toggle-pin="togglePinned(list.id, list.is_pinned)"
+            @set-status="(status) => setStatus(list.id, status)"
+            @delete="deleteList(list.id)"
+          />
+        </div>
       </div>
       <p v-if="groupedLists.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</p>
     </template>
 
-    <ul v-else class="flex flex-col gap-2">
-      <li
+    <div v-else :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'">
+      <ListCard
         v-for="list in visibleLists"
         :key="list.id"
-        class="flex items-center justify-between rounded border border-default px-3 py-2"
-      >
-        <NuxtLink :to="`/lists/${list.id}`" class="flex-1">
-          <span class="font-medium">{{ list.name }}</span>
-          <UBadge v-if="typeTab === 'all'" size="sm" variant="subtle" :color="LIST_TYPE_COLORS[list.list_type]" class="ml-2">
-            {{ LIST_TYPE_LABELS[list.list_type] }}
-          </UBadge>
-          <UBadge
-            v-for="lc in list.list_categories"
-            :key="lc.categories!.id"
-            size="sm"
-            :variant="lc.categories!.parent_id ? 'subtle' : 'solid'"
-            class="ml-2"
-          >
-            {{ lc.categories!.name }}
-          </UBadge>
-          <UBadge v-for="t in list.list_tags" :key="t.tags!.id" size="sm" variant="outline" class="ml-2">
-            {{ t.tags!.name }}
-          </UBadge>
-        </NuxtLink>
-        <div class="flex items-center gap-2">
-          <UButton
-            v-if="list.status === 'active'"
-            size="sm"
-            variant="ghost"
-            icon="i-lucide-archive"
-            @click="setStatus(list.id, 'archived')"
-          />
-          <UButton
-            v-else
-            size="sm"
-            variant="ghost"
-            icon="i-lucide-archive-restore"
-            @click="setStatus(list.id, 'active')"
-          />
-          <UButton size="sm" variant="ghost" color="error" icon="i-lucide-trash-2" @click="deleteList(list.id)" />
-        </div>
-      </li>
-      <li v-if="visibleLists.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</li>
-    </ul>
+        :list="list"
+        :display-mode="displayMode"
+        :show-type-badge="typeTab === 'all'"
+        :type-label="LIST_TYPE_LABELS[list.list_type]!"
+        :type-color="LIST_TYPE_COLORS[list.list_type]!"
+        :draggable-handle="false"
+        @toggle-pin="togglePinned(list.id, list.is_pinned)"
+        @set-status="(status) => setStatus(list.id, status)"
+        @delete="deleteList(list.id)"
+      />
+      <p v-if="visibleLists.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</p>
+    </div>
   </div>
 </template>
