@@ -33,6 +33,7 @@ const headerMenuItems = computed(() => [
 const navLinks = [
   { to: '/lists', label: 'Lists', icon: 'i-lucide-clipboard-list' },
   { to: '/recipes', label: 'Recipes', icon: 'i-lucide-cooking-pot' },
+  { to: '/meal-plan', label: 'Meal Plan', icon: 'i-lucide-calendar-days' },
   { to: '/items', label: 'Items', icon: 'i-lucide-folder-cog' },
   { to: '/categories', label: 'Categories', icon: 'i-lucide-folder-tree' },
   { to: '/tags', label: 'Tags', icon: 'i-lucide-tags' },
@@ -79,6 +80,7 @@ const pageTitles: Record<string, string> = {
   '/': 'Home',
   '/lists': 'Lists',
   '/recipes': 'Recipes',
+  '/meal-plan': 'Meal Plan',
   '/items': 'Items',
   '/categories': 'Categories',
   '/tags': 'Tags',
