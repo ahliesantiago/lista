@@ -205,8 +205,8 @@ async function deleteList(id: string) {
 
     <p v-if="error" class="mb-4 text-sm text-red-500">{{ error }}</p>
 
-    <div class="mb-4 flex items-center justify-between gap-2 border-b border-default">
-      <div class="flex gap-2">
+    <div class="mb-4 flex flex-col gap-2 border-b border-default pb-2 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-wrap gap-2">
         <button
           v-for="tab in typeTabs"
           :key="tab.value"
@@ -223,7 +223,7 @@ async function deleteList(id: string) {
         </button>
       </div>
 
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <UButton size="sm" :variant="statusFilter === 'active' ? 'solid' : 'ghost'" @click="statusFilter = 'active'">
           <UIcon name="i-lucide-list" class="sm:hidden" />
           <span class="hidden sm:inline">Active</span>
@@ -290,7 +290,7 @@ async function deleteList(id: string) {
       <h2 class="mb-2 flex items-center gap-1 text-sm font-semibold text-muted">
         <UIcon name="i-lucide-pin" class="size-3.5" /> Pinned
       </h2>
-      <div :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'">
+      <div :class="displayMode === 'tile' ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'flex flex-col gap-2'">
         <ListCard
           v-for="list in pinnedLists"
           :key="list.id"
@@ -312,7 +312,7 @@ async function deleteList(id: string) {
       v-model="customOrderList"
       item-key="id"
       :tag="displayMode === 'tile' ? 'div' : 'ul'"
-      :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'"
+      :class="displayMode === 'tile' ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'flex flex-col gap-2'"
       handle=".drag-handle"
       @change="onListReorder"
     >
@@ -337,7 +337,7 @@ async function deleteList(id: string) {
       <!-- vuedraggable is client-only (see import above) - this static,
            non-reorderable render is what SSR/pre-hydration shows instead,
            same markup as the plain visibleLists branch further down -->
-      <div :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'">
+      <div :class="displayMode === 'tile' ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'flex flex-col gap-2'">
         <ListCard
           v-for="list in visibleLists"
           :key="list.id"
@@ -359,7 +359,7 @@ async function deleteList(id: string) {
     <template v-else-if="groupedLists">
       <div v-for="[groupName, groupLists] in groupedLists" :key="groupName" class="mb-4">
         <h2 class="mb-2 text-sm font-semibold text-muted">{{ groupName }}</h2>
-        <div :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'">
+        <div :class="displayMode === 'tile' ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'flex flex-col gap-2'">
           <ListCard
             v-for="list in groupLists"
             :key="list.id"
@@ -378,7 +378,7 @@ async function deleteList(id: string) {
       <p v-if="groupedLists.length === 0" class="text-muted text-sm">No {{ statusFilter }} lists match.</p>
     </template>
 
-    <div v-else :class="displayMode === 'tile' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-2'">
+    <div v-else :class="displayMode === 'tile' ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'flex flex-col gap-2'">
       <ListCard
         v-for="list in visibleLists"
         :key="list.id"
