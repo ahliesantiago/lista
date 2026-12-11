@@ -653,19 +653,26 @@ async function saveEditStep(id: string) {
 </script>
 
 <template>
-  <div v-if="recipe" class="mx-auto max-w-2xl">
-    <div class="mb-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-      <div v-if="viewMode === 'view'" class="flex-1">
+  <div v-if="recipe" class="mx-auto max-w-6xl">
+    <div
+      class="mb-4 gap-4"
+      :class="
+        viewMode === 'view'
+          ? 'grid grid-cols-1 gap-x-10 lg:grid-cols-2 lg:items-start'
+          : 'flex flex-col justify-between sm:flex-row sm:items-start'
+      "
+    >
+      <template v-if="viewMode === 'view'">
         <img
           v-if="recipe.image_url && !imageLoadFailed"
           :src="recipe.image_url"
           alt=""
           decoding="async"
           referrerpolicy="no-referrer"
-          class="mb-3 max-h-72 w-full rounded object-cover"
+          class="mb-3 max-h-72 w-full rounded object-cover lg:col-start-1 lg:row-start-1 lg:row-span-6 lg:mb-0"
           @error="imageLoadFailed = true"
         />
-        <div class="mb-1 flex items-baseline justify-between gap-2">
+        <div class="mb-1 flex items-baseline justify-between gap-2 lg:col-start-2 lg:row-start-1">
           <div class="flex items-baseline gap-1">
             <h1 class="text-lg font-semibold">{{ recipe.name }}</h1>
             <UButton
@@ -693,7 +700,7 @@ async function saveEditStep(id: string) {
             Source
           </a>
         </div>
-        <div class="mb-2 flex flex-wrap gap-1">
+        <div class="mb-2 flex flex-wrap gap-1 lg:col-start-2 lg:row-start-2">
           <UBadge v-for="c in selectedCategories" :key="c.id" size="sm" variant="solid">{{ c.name }}</UBadge>
           <UBadge v-for="c in selectedSubcategories" :key="c.id" size="sm" variant="subtle">{{ c.name }}</UBadge>
           <UBadge v-for="t in recipeTags" :key="t.id" size="sm" variant="outline">{{ t.name }}</UBadge>
@@ -701,10 +708,12 @@ async function saveEditStep(id: string) {
             {{ e.name }}
           </UBadge>
         </div>
-        <p v-if="recipe.description" class="text-muted mb-2 text-sm">{{ recipe.description }}</p>
+        <p v-if="recipe.description" class="text-muted mb-2 text-sm lg:col-start-2 lg:row-start-3">
+          {{ recipe.description }}
+        </p>
         <div
           v-if="prepTime || cookTime || totalTime || servings"
-          class="text-muted mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
+          class="text-muted mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm lg:col-start-2 lg:row-start-4"
         >
           <span v-if="prepTime" class="flex items-center gap-1.5">
             <UIcon name="i-lucide-hourglass" class="size-4" />
@@ -723,11 +732,11 @@ async function saveEditStep(id: string) {
             <span class="text-default font-medium">{{ servings }}</span>
           </span>
         </div>
-        <p v-if="lastCookedDate" class="text-muted mb-2 text-sm">
+        <p v-if="lastCookedDate" class="text-muted mb-2 text-sm lg:col-start-2 lg:row-start-5">
           Last cooked {{ formatPlannedDate(lastCookedDate) }} &middot; Cooked {{ cookCount }}
           time{{ cookCount === 1 ? '' : 's' }}
         </p>
-      </div>
+      </template>
       <div v-else class="flex-1">
         <UInput v-model="name" class="mb-2 w-full text-lg font-semibold" @blur="saveRecipeField({ name })" />
         <UTextarea
@@ -832,7 +841,10 @@ async function saveEditStep(id: string) {
           />
         </UFormField>
       </div>
-      <div class="flex shrink-0 flex-col items-end gap-2">
+      <div
+        class="flex shrink-0 flex-col gap-2"
+        :class="viewMode === 'view' ? 'items-start lg:col-start-2 lg:row-start-6' : 'items-end'"
+      >
         <div class="flex flex-row items-center gap-1">
           <UButton
             size="sm"
@@ -862,10 +874,12 @@ async function saveEditStep(id: string) {
 
           <UButton size="sm" variant="outline" :to="`/recipes/${recipeId}/cook`">Start cooking</UButton>
         </div>
-        <p v-if="markCookedResult" class="text-muted max-w-40 text-right text-xs">{{ markCookedResult }}</p>
+        <p v-if="markCookedResult" class="text-muted max-w-40 text-xs">{{ markCookedResult }}</p>
       </div>
     </div>
 
+    <div class="grid grid-cols-1 gap-x-10 lg:grid-cols-2 lg:items-start">
+    <div class="lg:col-start-1">
     <div class="mb-2 flex items-center justify-between gap-2">
       <h2 class="text-lg font-semibold">Ingredients</h2>
       <UPopover>
@@ -997,7 +1011,9 @@ async function saveEditStep(id: string) {
       <p v-if="ingredientError" class="text-sm text-red-500">{{ ingredientError }}</p>
       <UButton type="submit">Add ingredient</UButton>
     </form>
+    </div>
 
+    <div class="lg:col-start-2">
     <h2 class="mb-2 text-lg font-semibold">Steps</h2>
     <ul class="mb-4 flex flex-col gap-2">
       <li
@@ -1035,5 +1051,7 @@ async function saveEditStep(id: string) {
       <UTextarea v-model="newStepText" placeholder="Add a step..." class="flex-1" />
       <UButton type="submit">Add</UButton>
     </form>
+    </div>
+    </div>
   </div>
 </template>
