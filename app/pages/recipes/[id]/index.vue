@@ -906,7 +906,7 @@ async function saveEditStep(id: string) {
               :item-options="itemOptions"
             />
             <div class="grid grid-cols-2 gap-2">
-              <UInputNumber v-model="editIngredientQuantity" placeholder="Qty" :min="0" />
+              <UInputNumber v-model="editIngredientQuantity" placeholder="Qty" :min="0" :step="0.25" :step-snapping="false" />
               <AutoCloseInputMenu
                 v-model="editIngredientUnitId"
                 :items="unitOptions ?? []"
@@ -946,7 +946,7 @@ async function saveEditStep(id: string) {
         :item-options="itemOptions"
       />
       <div class="grid grid-cols-2 gap-2">
-        <UInputNumber v-model="ingredientQuantity" placeholder="Qty" :min="0" />
+        <UInputNumber v-model="ingredientQuantity" placeholder="Qty" :min="0" :step="0.25" :step-snapping="false" />
         <AutoCloseInputMenu
           v-model="ingredientUnitId"
           :items="unitOptions ?? []"

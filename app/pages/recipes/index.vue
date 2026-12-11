@@ -580,7 +580,7 @@ async function saveImportDraft() {
               :item-options="itemOptions"
             />
             <div class="grid grid-cols-2 gap-2">
-              <UInputNumber v-model="row.quantity" placeholder="Qty" :min="0" />
+              <UInputNumber v-model="row.quantity" placeholder="Qty" :min="0" :step="0.25" :step-snapping="false" />
               <AutoCloseInputMenu
                 v-model="row.unitId"
                 :items="unitOptions ?? []"
