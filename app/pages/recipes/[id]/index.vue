@@ -451,6 +451,7 @@ async function markAsCooked() {
 type Ingredient = NonNullable<typeof ingredients.value>[number]
 
 const ingredientItem = ref<Option | null>(null)
+const ingredientConfirmed = ref(false)
 const ingredientQuantity = ref<number | null>(null)
 const ingredientUnitId = ref<string | null>(null)
 const ingredientNote = ref('')
@@ -461,6 +462,7 @@ const { resolveItem } = useResolveMasterItem()
 
 function resetIngredientForm() {
   ingredientItem.value = null
+  ingredientConfirmed.value = false
   ingredientQuantity.value = null
   ingredientUnitId.value = null
   ingredientNote.value = ''
@@ -474,7 +476,7 @@ async function addIngredient() {
   const { itemId, name: resolvedName } = await resolveItem(
     space.value!.id,
     ingredientItem.value,
-    true,
+    ingredientConfirmed.value,
     itemOptions
   )
   const { data, error: insertError } = await supabase
@@ -509,8 +511,8 @@ async function deleteIngredient(id: string) {
 }
 
 const editingIngredientId = ref<string | null>(null)
-const editOriginalItemId = ref<string | null>(null)
-const editIngredientName = ref('')
+const editIngredientItem = ref<Option | null>(null)
+const editIngredientConfirmed = ref(false)
 const editIngredientQuantity = ref<number | null>(null)
 const editIngredientUnitId = ref<string | null>(null)
 const editIngredientNote = ref('')
@@ -518,8 +520,8 @@ const editIngredientAlternatives = ref<Option[]>([])
 
 function startEditIngredient(ing: Ingredient) {
   editingIngredientId.value = ing.id
-  editOriginalItemId.value = ing.item?.id ?? null
-  editIngredientName.value = ingredientDisplayName(ing)
+  editIngredientItem.value = ing.item ? { id: ing.item.id, name: ing.item.name } : { id: '', name: ing.name }
+  editIngredientConfirmed.value = !!ing.item
   editIngredientQuantity.value = ing.quantity
   editIngredientUnitId.value = ing.unit?.id ?? null
   editIngredientNote.value = ing.note ?? ''
@@ -531,18 +533,13 @@ function cancelEditIngredient() {
 }
 
 async function saveEditIngredient(id: string) {
-  const name = editIngredientName.value.trim()
-  if (!name) return
-
-  let itemId = editOriginalItemId.value
-  if (itemId) {
-    await supabase.from('items').update({ name }).eq('id', itemId)
-    const cached = itemOptions.value.find((o) => o.id === itemId)
-    if (cached) cached.name = name
-  } else {
-    const resolved = await resolveItem(space.value!.id, { id: '', name }, true, itemOptions)
-    itemId = resolved.itemId
-  }
+  if (!editIngredientItem.value || !editIngredientItem.value.name.trim()) return
+  const { itemId, name } = await resolveItem(
+    space.value!.id,
+    editIngredientItem.value,
+    editIngredientConfirmed.value,
+    itemOptions,
+  )
 
   await supabase
     .from('recipe_ingredients')
@@ -903,7 +900,11 @@ async function saveEditStep(id: string) {
             </div>
           </div>
           <div v-else class="flex flex-col gap-2">
-            <UInput v-model="editIngredientName" placeholder="Item name" />
+            <RecipeIngredientItemField
+              v-model:item="editIngredientItem"
+              v-model:confirmed="editIngredientConfirmed"
+              :item-options="itemOptions"
+            />
             <div class="grid grid-cols-2 gap-2">
               <UInputNumber v-model="editIngredientQuantity" placeholder="Qty" :min="0" />
               <AutoCloseInputMenu
@@ -939,7 +940,11 @@ async function saveEditStep(id: string) {
       class="mb-6 flex flex-col gap-2 rounded border border-default p-3"
       @submit.prevent="addIngredient"
     >
-      <RecipeItemField v-model:item="ingredientItem" :item-options="itemOptions" />
+      <RecipeIngredientItemField
+        v-model:item="ingredientItem"
+        v-model:confirmed="ingredientConfirmed"
+        :item-options="itemOptions"
+      />
       <div class="grid grid-cols-2 gap-2">
         <UInputNumber v-model="ingredientQuantity" placeholder="Qty" :min="0" />
         <AutoCloseInputMenu
