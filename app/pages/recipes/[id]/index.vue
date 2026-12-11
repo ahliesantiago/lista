@@ -654,12 +654,14 @@ async function saveEditStep(id: string) {
 
 <template>
   <div v-if="recipe" class="mx-auto max-w-2xl">
-    <div class="mb-4 flex flex-col items-start justify-between gap-4 sm:flex-row">
+    <div class="mb-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
       <div v-if="viewMode === 'view'" class="flex-1">
         <img
           v-if="recipe.image_url && !imageLoadFailed"
           :src="recipe.image_url"
           alt=""
+          decoding="async"
+          referrerpolicy="no-referrer"
           class="mb-3 max-h-72 w-full rounded object-cover"
           @error="imageLoadFailed = true"
         />
@@ -797,7 +799,7 @@ async function saveEditStep(id: string) {
           />
         </UFormField>
       </div>
-      <div class="flex shrink-0 flex-col items-end gap-2">
+      <div class="flex flex-row flex-wrap justify-end gap-2 sm:shrink-0 sm:flex-col sm:flex-nowrap sm:items-end">
         <div class="flex gap-1">
           <UButton
             size="sm"
@@ -878,10 +880,10 @@ async function saveEditStep(id: string) {
                 class="drag-handle text-muted shrink-0 cursor-grab"
               />
               <span>
-                <span v-if="ing.quantity != null" class="text-muted text-sm">
+                <span class="font-medium">{{ ingredientDisplayName(ing) }}</span>
+                <span v-if="ing.quantity != null" class="text-muted ml-1 text-sm">
                   {{ ing.quantity }}<span v-if="ing.unit">{{ ' ' + unitLabel(ing.unit, ing.quantity) }}</span>
                 </span>
-                <span class="ml-1 font-medium">{{ ingredientDisplayName(ing) }}</span>
                 <span v-if="ing.note" class="text-muted text-sm">, {{ ing.note }}</span>
                 <span v-if="ing.recipe_ingredient_alternatives.length > 0" class="text-muted block text-xs">
                   or: {{ ing.recipe_ingredient_alternatives.map((a) => a.item!.name).join(', ') }}

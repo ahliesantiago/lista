@@ -76,6 +76,7 @@ const { data: recipeTagOptions } = await useAsyncData('recipe-tag-options', asyn
 const filter = ref<'all' | 'favorites' | 'interested'>('all')
 const filterCategories = ref<RecipeOption[]>([])
 const filterTags = ref<Option[]>([])
+const displayMode = ref<'row' | 'tile'>('row')
 
 const filteredRecipes = computed(() => {
   let list = recipes.value ?? []
@@ -367,7 +368,7 @@ async function saveImportDraft() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-2xl">
+  <div class="mx-auto max-w-4xl">
     <div class="mb-4 flex justify-end">
       <UButton to="/recipe-categories" variant="outline" size="sm">Manage recipe categories</UButton>
     </div>
@@ -385,22 +386,40 @@ async function saveImportDraft() {
       </form>
       <p v-if="importError" class="mb-4 text-sm text-red-500">{{ importError }}</p>
 
-      <div class="mb-4 flex gap-2">
-        <UButton size="sm" :variant="filter === 'all' ? 'solid' : 'ghost'" @click="filter = 'all'">All</UButton>
-        <UButton
-          size="sm"
-          :variant="filter === 'favorites' ? 'solid' : 'ghost'"
-          @click="filter = 'favorites'"
-        >
-          Favorites
-        </UButton>
-        <UButton
-          size="sm"
-          :variant="filter === 'interested' ? 'solid' : 'ghost'"
-          @click="filter = 'interested'"
-        >
-          Interested
-        </UButton>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap gap-2">
+          <UButton size="sm" :variant="filter === 'all' ? 'solid' : 'ghost'" @click="filter = 'all'">All</UButton>
+          <UButton
+            size="sm"
+            :variant="filter === 'favorites' ? 'solid' : 'ghost'"
+            @click="filter = 'favorites'"
+          >
+            Favorites
+          </UButton>
+          <UButton
+            size="sm"
+            :variant="filter === 'interested' ? 'solid' : 'ghost'"
+            @click="filter = 'interested'"
+          >
+            Interested
+          </UButton>
+        </div>
+        <div class="flex gap-2">
+          <UButton
+            size="sm"
+            :variant="displayMode === 'row' ? 'solid' : 'ghost'"
+            icon="i-lucide-rows-3"
+            title="List view"
+            @click="displayMode = 'row'"
+          />
+          <UButton
+            size="sm"
+            :variant="displayMode === 'tile' ? 'solid' : 'ghost'"
+            icon="i-lucide-layout-grid"
+            title="Tile view"
+            @click="displayMode = 'tile'"
+          />
+        </div>
       </div>
 
       <div class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -439,99 +458,31 @@ async function saveImportDraft() {
       <template v-if="groupedRecipes">
         <div v-for="[groupName, groupRecipes] in groupedRecipes" :key="groupName" class="mb-4">
           <h2 class="mb-2 text-sm font-semibold text-muted">{{ groupName }}</h2>
-          <ul class="flex flex-col gap-2">
-            <li
+          <div :class="displayMode === 'tile' ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'flex flex-col gap-2'">
+            <RecipeCard
               v-for="recipe in groupRecipes"
               :key="recipe.id"
-              class="flex items-center justify-between rounded border border-default px-3 py-2"
-            >
-              <NuxtLink :to="`/recipes/${recipe.id}`" class="flex flex-1 items-center gap-2">
-                <img
-                  v-if="recipe.image_url"
-                  :src="recipe.image_url"
-                  alt=""
-                  class="h-10 w-10 shrink-0 rounded object-cover"
-                  @error="(e) => ((e.target as HTMLImageElement).style.display = 'none')"
-                />
-                <div class="flex flex-wrap items-center gap-1">
-                  <span class="font-medium">{{ recipe.name }}</span>
-                  <UIcon v-if="recipe.is_favorite" name="i-lucide-heart" class="text-red-500" />
-                  <UIcon v-if="recipe.is_interested" name="i-lucide-bookmark" class="text-amber-500" />
-                  <UBadge
-                    v-for="rc in recipe.recipe_category_links"
-                    :key="rc.recipe_categories!.id"
-                    size="sm"
-                    :variant="rc.recipe_categories!.parent_id ? 'subtle' : 'solid'"
-                  >
-                    {{ rc.recipe_categories!.name }}
-                  </UBadge>
-                  <UBadge v-for="t in recipe.recipe_tag_links" :key="t.recipe_tags!.id" size="sm" variant="outline">
-                    {{ t.recipe_tags!.name }}
-                  </UBadge>
-                  <span v-if="recipe.prep_time_minutes || recipe.cook_time_minutes" class="text-muted text-sm">
-                    <span v-if="recipe.prep_time_minutes">Prep {{ recipe.prep_time_minutes }}m</span>
-                    <span v-if="recipe.cook_time_minutes"> Cook {{ recipe.cook_time_minutes }}m</span>
-                  </span>
-                </div>
-              </NuxtLink>
-              <UButton
-                size="sm"
-                variant="ghost"
-                color="error"
-                icon="i-lucide-trash-2"
-                @click="deleteRecipe(recipe.id)"
-              />
-            </li>
-          </ul>
+              :recipe="recipe"
+              :display-mode="displayMode"
+              @delete="deleteRecipe(recipe.id)"
+            />
+          </div>
         </div>
         <p v-if="groupedRecipes.length === 0" class="text-muted text-sm">No recipes match.</p>
       </template>
 
-      <ul v-else class="flex flex-col gap-2">
-        <li
-          v-for="recipe in visibleRecipes"
-          :key="recipe.id"
-          class="flex items-center justify-between rounded border border-default px-3 py-2"
-        >
-          <NuxtLink :to="`/recipes/${recipe.id}`" class="flex flex-1 items-center gap-2">
-            <img
-              v-if="recipe.image_url"
-              :src="recipe.image_url"
-              alt=""
-              class="h-10 w-10 shrink-0 rounded object-cover"
-              @error="(e) => ((e.target as HTMLImageElement).style.display = 'none')"
-            />
-            <div class="flex flex-wrap items-center gap-1">
-              <span class="font-medium">{{ recipe.name }}</span>
-              <UIcon v-if="recipe.is_favorite" name="i-lucide-heart" class="text-red-500" />
-              <UIcon v-if="recipe.is_interested" name="i-lucide-bookmark" class="text-amber-500" />
-              <UBadge
-                v-for="rc in recipe.recipe_category_links"
-                :key="rc.recipe_categories!.id"
-                size="sm"
-                :variant="rc.recipe_categories!.parent_id ? 'subtle' : 'solid'"
-              >
-                {{ rc.recipe_categories!.name }}
-              </UBadge>
-              <UBadge v-for="t in recipe.recipe_tag_links" :key="t.recipe_tags!.id" size="sm" variant="outline">
-                {{ t.recipe_tags!.name }}
-              </UBadge>
-              <span v-if="recipe.prep_time_minutes || recipe.cook_time_minutes" class="text-muted text-sm">
-                <span v-if="recipe.prep_time_minutes">Prep {{ recipe.prep_time_minutes }}m</span>
-                <span v-if="recipe.cook_time_minutes"> Cook {{ recipe.cook_time_minutes }}m</span>
-              </span>
-            </div>
-          </NuxtLink>
-          <UButton
-            size="sm"
-            variant="ghost"
-            color="error"
-            icon="i-lucide-trash-2"
-            @click="deleteRecipe(recipe.id)"
+      <template v-else>
+        <div :class="displayMode === 'tile' ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'flex flex-col gap-2'">
+          <RecipeCard
+            v-for="recipe in visibleRecipes"
+            :key="recipe.id"
+            :recipe="recipe"
+            :display-mode="displayMode"
+            @delete="deleteRecipe(recipe.id)"
           />
-        </li>
-        <li v-if="visibleRecipes.length === 0" class="text-muted text-sm">No recipes match.</li>
-      </ul>
+        </div>
+        <p v-if="visibleRecipes.length === 0" class="text-muted text-sm">No recipes match.</p>
+      </template>
     </template>
 
     <template v-else>
