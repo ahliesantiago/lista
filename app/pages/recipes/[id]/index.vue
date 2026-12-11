@@ -665,28 +665,35 @@ async function saveEditStep(id: string) {
           class="mb-3 max-h-72 w-full rounded object-cover"
           @error="imageLoadFailed = true"
         />
-        <h1 class="mb-1 text-lg font-semibold">{{ recipe.name }}</h1>
-        <p v-if="recipe.description" class="text-muted mb-2 text-sm">{{ recipe.description }}</p>
-        <a
-          v-if="recipe.source_url"
-          :href="recipe.source_url"
-          target="_blank"
-          rel="noopener"
-          class="text-primary mb-2 block text-sm underline"
-        >
-          Source
-        </a>
-        <p v-if="prepTime || cookTime || totalTime || servings" class="text-muted mb-2 text-sm">
-          <span v-if="prepTime">Prep {{ prepTime }}m</span>
-          <span v-if="cookTime"> &middot; Cook {{ cookTime }}m</span>
-          <span v-if="totalTime"> &middot; Total {{ totalTime }}m</span>
-          <span v-if="servings"> &middot; {{ servings }}</span>
-        </p>
-        <p v-if="lastCookedDate" class="text-muted mb-2 text-sm">
-          Last cooked {{ formatPlannedDate(lastCookedDate) }} &middot; Cooked {{ cookCount }}
-          time{{ cookCount === 1 ? '' : 's' }}
-        </p>
-        <div class="flex flex-wrap gap-1">
+        <div class="mb-1 flex items-baseline justify-between gap-2">
+          <div class="flex items-baseline gap-1">
+            <h1 class="text-lg font-semibold">{{ recipe.name }}</h1>
+            <UButton
+              size="sm"
+              variant="ghost"
+              icon="i-lucide-heart"
+              :color="isFavorite ? 'error' : 'neutral'"
+              @click="toggleFavorite"
+            />
+            <UButton
+              size="sm"
+              variant="ghost"
+              icon="i-lucide-bookmark"
+              :color="isInterested ? 'warning' : 'neutral'"
+              @click="toggleInterested"
+            />
+          </div>
+          <a
+            v-if="recipe.source_url"
+            :href="recipe.source_url"
+            target="_blank"
+            rel="noopener"
+            class="text-primary shrink-0 text-sm underline"
+          >
+            Source
+          </a>
+        </div>
+        <div class="mb-2 flex flex-wrap gap-1">
           <UBadge v-for="c in selectedCategories" :key="c.id" size="sm" variant="solid">{{ c.name }}</UBadge>
           <UBadge v-for="c in selectedSubcategories" :key="c.id" size="sm" variant="subtle">{{ c.name }}</UBadge>
           <UBadge v-for="t in recipeTags" :key="t.id" size="sm" variant="outline">{{ t.name }}</UBadge>
@@ -694,6 +701,32 @@ async function saveEditStep(id: string) {
             {{ e.name }}
           </UBadge>
         </div>
+        <p v-if="recipe.description" class="text-muted mb-2 text-sm">{{ recipe.description }}</p>
+        <div
+          v-if="prepTime || cookTime || totalTime || servings"
+          class="text-muted mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
+        >
+          <span v-if="prepTime" class="flex items-center gap-1.5">
+            <UIcon name="i-lucide-hourglass" class="size-4" />
+            Prep <span class="text-default font-medium">{{ prepTime }}m</span>
+          </span>
+          <span v-if="cookTime" class="flex items-center gap-1.5">
+            <UIcon name="i-lucide-flame" class="size-4" />
+            Cook <span class="text-default font-medium">{{ cookTime }}m</span>
+          </span>
+          <span v-if="totalTime" class="flex items-center gap-1.5">
+            <UIcon name="i-lucide-clock" class="size-4" />
+            Total <span class="text-default font-medium">{{ totalTime }}m</span>
+          </span>
+          <span v-if="servings" class="flex items-center gap-1.5">
+            <UIcon name="i-lucide-users" class="size-4" />
+            <span class="text-default font-medium">{{ servings }}</span>
+          </span>
+        </div>
+        <p v-if="lastCookedDate" class="text-muted mb-2 text-sm">
+          Last cooked {{ formatPlannedDate(lastCookedDate) }} &middot; Cooked {{ cookCount }}
+          time{{ cookCount === 1 ? '' : 's' }}
+        </p>
       </div>
       <div v-else class="flex-1">
         <UInput v-model="name" class="mb-2 w-full text-lg font-semibold" @blur="saveRecipeField({ name })" />
@@ -799,67 +832,61 @@ async function saveEditStep(id: string) {
           />
         </UFormField>
       </div>
-      <div class="flex flex-row flex-wrap justify-end gap-2 sm:shrink-0 sm:flex-col sm:flex-nowrap sm:items-end">
-        <div class="flex gap-1">
+      <div class="flex shrink-0 flex-col items-end gap-2">
+        <div class="flex flex-row items-center gap-1">
           <UButton
             size="sm"
-            variant="ghost"
-            icon="i-lucide-heart"
-            :color="isFavorite ? 'error' : 'neutral'"
-            @click="toggleFavorite"
+            variant="outline"
+            :icon="viewMode === 'view' ? 'i-lucide-pencil' : 'i-lucide-check'"
+            :title="viewMode === 'view' ? 'Edit' : 'Done editing'"
+            @click="viewMode = viewMode === 'view' ? 'edit' : 'view'"
           />
           <UButton
             size="sm"
-            variant="ghost"
-            icon="i-lucide-bookmark"
-            :color="isInterested ? 'warning' : 'neutral'"
-            @click="toggleInterested"
+            variant="outline"
+            color="error"
+            icon="i-lucide-trash-2"
+            title="Delete recipe"
+            @click="deleteRecipe"
           />
+
+          <UPopover v-model:open="markCookedOpen">
+            <UButton size="sm" variant="outline" :loading="markingCooked">Mark as cooked</UButton>
+            <template #content>
+              <div class="flex w-56 flex-col gap-2 p-3">
+                <UInput v-model="cookedDate" type="date" />
+                <UButton size="sm" block :loading="markingCooked" @click="markAsCooked">Confirm</UButton>
+              </div>
+            </template>
+          </UPopover>
+
+          <UButton size="sm" variant="outline" :to="`/recipes/${recipeId}/cook`">Start cooking</UButton>
         </div>
-        <UButton
-          size="sm"
-          variant="outline"
-          @click="viewMode = viewMode === 'view' ? 'edit' : 'view'"
-        >
-          {{ viewMode === 'view' ? 'Edit' : 'Done editing' }}
-        </UButton>
-        <UButton size="sm" variant="outline" :to="`/recipes/${recipeId}/cook`">Start cooking</UButton>
-
-        <UPopover>
-          <UButton size="sm" variant="outline">Add to list</UButton>
-          <template #content>
-            <div class="flex w-56 flex-col gap-2 p-3">
-              <AutoCloseInputMenu
-                v-model="listPicker"
-                :items="activeLists ?? []"
-                create-item
-                label-key="name"
-                placeholder="Pick or create a list"
-                @create="onCreateListOption"
-              />
-              <UButton size="sm" block :loading="addingToList" @click="addRecipeToList">Add</UButton>
-            </div>
-          </template>
-        </UPopover>
-        <p v-if="addToListResult" class="text-muted max-w-40 text-right text-xs">{{ addToListResult }}</p>
-        <p v-if="addToListError" class="max-w-40 text-right text-xs text-red-500">{{ addToListError }}</p>
-
-        <UPopover v-model:open="markCookedOpen">
-          <UButton size="sm" variant="outline" :loading="markingCooked">Mark as cooked</UButton>
-          <template #content>
-            <div class="flex w-56 flex-col gap-2 p-3">
-              <UInput v-model="cookedDate" type="date" />
-              <UButton size="sm" block :loading="markingCooked" @click="markAsCooked">Confirm</UButton>
-            </div>
-          </template>
-        </UPopover>
         <p v-if="markCookedResult" class="text-muted max-w-40 text-right text-xs">{{ markCookedResult }}</p>
-
-        <UButton size="sm" variant="outline" color="error" @click="deleteRecipe">Delete recipe</UButton>
       </div>
     </div>
 
-    <h2 class="mb-2 text-lg font-semibold">Ingredients</h2>
+    <div class="mb-2 flex items-center justify-between gap-2">
+      <h2 class="text-lg font-semibold">Ingredients</h2>
+      <UPopover>
+        <UButton size="sm" variant="outline">Add to list</UButton>
+        <template #content>
+          <div class="flex w-56 flex-col gap-2 p-3">
+            <AutoCloseInputMenu
+              v-model="listPicker"
+              :items="activeLists ?? []"
+              create-item
+              label-key="name"
+              placeholder="Pick or create a list"
+              @create="onCreateListOption"
+            />
+            <UButton size="sm" block :loading="addingToList" @click="addRecipeToList">Add</UButton>
+          </div>
+        </template>
+      </UPopover>
+    </div>
+    <p v-if="addToListResult" class="text-muted mb-2 text-right text-xs">{{ addToListResult }}</p>
+    <p v-if="addToListError" class="mb-2 text-right text-xs text-red-500">{{ addToListError }}</p>
     <draggable
       v-if="ingredients"
       v-model="ingredients"
