@@ -77,6 +77,7 @@ const emit = defineEmits<{
   'switch-subcategory': [categoryId: string]
   'switch-tag': [tagId: string]
   'toggle-select': []
+  'create-unit': [searchTerm: string]
 }>()
 
 const isEditing = computed(() => props.editingId === props.item.id)
@@ -361,12 +362,19 @@ const editUnitOptionsForAmount = computed(() => {
           v-model="draft.unitId"
           v-model:open="editUnitOpen"
           :items="editUnitOptionsForAmount"
+          create-item
           value-key="id"
           label-key="label"
           :filter-fields="UNIT_FILTER_FIELDS"
           placeholder="Unit"
           class="flex-1"
           @update:model-value="editUnitOpen = false"
+          @create="
+            (term) => {
+              emit('create-unit', term)
+              editUnitOpen = false
+            }
+          "
         />
         <UButton
           v-if="!showEditSize && !draft.size"

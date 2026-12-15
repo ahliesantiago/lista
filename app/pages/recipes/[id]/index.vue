@@ -147,6 +147,7 @@ const { data: unitOptions } = await useAsyncData('unit-options', async () => {
   if (error) throw error
   return data as UnitOption[]
 })
+const { createUnit } = useUnitCreation(space, unitOptions)
 
 function unitLabel(unit: { name_singular: string; name_plural: string } | null, amount: number | null) {
   if (!unit) return ''
@@ -458,6 +459,11 @@ const ingredientNote = ref('')
 const ingredientAlternatives = ref<Option[]>([])
 const ingredientError = ref('')
 
+async function onCreateIngredientUnit(searchTerm: string) {
+  const unit = await createUnit(searchTerm)
+  if (unit) ingredientUnitId.value = unit.id
+}
+
 const { resolveItem } = useResolveMasterItem()
 
 function resetIngredientForm() {
@@ -517,6 +523,11 @@ const editIngredientQuantity = ref<number | null>(null)
 const editIngredientUnitId = ref<string | null>(null)
 const editIngredientNote = ref('')
 const editIngredientAlternatives = ref<Option[]>([])
+
+async function onCreateEditIngredientUnit(searchTerm: string) {
+  const unit = await createUnit(searchTerm)
+  if (unit) editIngredientUnitId.value = unit.id
+}
 
 function startEditIngredient(ing: Ingredient) {
   editingIngredientId.value = ing.id
@@ -953,10 +964,12 @@ async function saveEditStep(id: string) {
               <AutoCloseInputMenu
                 v-model="editIngredientUnitId"
                 :items="unitOptions ?? []"
+                create-item
                 value-key="id"
                 label-key="name_singular"
                 :filter-fields="UNIT_FILTER_FIELDS"
                 placeholder="Unit"
+                @create="onCreateEditIngredientUnit"
               />
             </div>
             <UInput v-model="editIngredientNote" placeholder="Note (optional)" />
@@ -993,10 +1006,12 @@ async function saveEditStep(id: string) {
         <AutoCloseInputMenu
           v-model="ingredientUnitId"
           :items="unitOptions ?? []"
+          create-item
           value-key="id"
           label-key="name_singular"
           :filter-fields="UNIT_FILTER_FIELDS"
           placeholder="Unit"
+          @create="onCreateIngredientUnit"
         />
       </div>
       <UInput v-model="ingredientNote" placeholder="Note (optional)" />

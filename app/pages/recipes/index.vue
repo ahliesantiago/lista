@@ -62,6 +62,11 @@ const { data: unitOptions } = await useAsyncData('unit-options', async () => {
   if (error) throw error
   return data as UnitOption[]
 })
+const { createUnit } = useUnitCreation(space, unitOptions)
+async function onCreateIngredientUnit(searchTerm: string, row: DraftIngredient) {
+  const unit = await createUnit(searchTerm)
+  if (unit) row.unitId = unit.id
+}
 
 type RecipeOption = { id: string; name: string; parent_id: string | null }
 type RecipeRow = NonNullable<typeof recipes.value>[number]
@@ -556,10 +561,12 @@ async function saveImportDraft() {
               <AutoCloseInputMenu
                 v-model="row.unitId"
                 :items="unitOptions ?? []"
+                create-item
                 value-key="id"
                 label-key="name_singular"
                 :filter-fields="UNIT_FILTER_FIELDS"
                 placeholder="Unit"
+                @create="(term) => onCreateIngredientUnit(term, row)"
               />
             </div>
             <div class="flex gap-2">

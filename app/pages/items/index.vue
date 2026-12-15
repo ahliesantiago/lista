@@ -51,6 +51,7 @@ const { data: unitOptions } = await useAsyncData('unit-options', async () => {
   if (error) throw error
   return data as UnitOption[]
 })
+const { createUnit } = useUnitCreation(space, unitOptions)
 
 const tagOptions = ref<Option[]>([])
 const { data: tagOptionsInitial } = await useAsyncData('tag-options', async () => {
@@ -372,6 +373,15 @@ const defaultUnitOptionsForForm = computed(() => {
   const extra = extraDefaultUnitOption.value
   return extra && !base.some((u) => u.id === extra.id) ? [...base, extra] : base
 })
+
+async function onCreateDefaultUnit(searchTerm: string) {
+  const unit = await createUnit(searchTerm)
+  if (unit) defaultUnitId.value = unit.id
+}
+async function onCreateAllowedUnit(searchTerm: string) {
+  const unit = await createUnit(searchTerm)
+  if (unit) selectedUnits.value.push(unit)
+}
 
 // a default unit should always be one of the allowed units too, so picking
 // one adds it to Allowed Units automatically if it isn't there already
@@ -1002,10 +1012,12 @@ async function applyBulkCategory() {
               <AutoCloseInputMenu
                 v-model="defaultUnitId"
                 :items="defaultUnitOptionsForForm"
+                create-item
                 value-key="id"
                 label-key="name_singular"
                 :filter-fields="UNIT_FILTER_FIELDS"
                 class="w-full flex-1"
+                @create="onCreateDefaultUnit"
               />
               <UButton
                 v-if="defaultUnitId"
@@ -1022,9 +1034,11 @@ async function applyBulkCategory() {
               v-model="selectedUnits"
               :items="unitOptions ?? []"
               multiple
+              create-item
               label-key="name_singular"
               :filter-fields="UNIT_FILTER_FIELDS"
               class="w-full"
+              @create="onCreateAllowedUnit"
             />
           </UFormField>
 

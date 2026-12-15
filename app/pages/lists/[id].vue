@@ -451,6 +451,14 @@ const unitId = ref<string | null>(null)
 // this one doesn't reliably (its :items recomputes on every amount change,
 // which seems to confuse the combobox's own open-state tracking) - force it
 const unitOpen = ref(false)
+const { createUnit } = useUnitCreation(space, unitOptions)
+async function onCreateUnit(searchTerm: string) {
+  const unit = await createUnit(searchTerm)
+  if (unit) unitId.value = unit.id
+  // picking "Create" only emits `create`, never `update:model-value`, so
+  // this never auto-closes on its own otherwise
+  unitOpen.value = false
+}
 const size = ref('')
 const itemNotes = ref('')
 // both start hidden; revealed via the "+ Size" link / notes icon button so
@@ -970,6 +978,11 @@ function cancelEdit() {
   editDraft.value = null
 }
 
+async function onCreateEditDraftUnit(searchTerm: string) {
+  const unit = await createUnit(searchTerm)
+  if (unit && editDraft.value) editDraft.value.unitId = unit.id
+}
+
 async function saveEdit(id: string) {
   const draft = editDraft.value
   if (!draft) return
@@ -1202,12 +1215,14 @@ async function deleteList() {
           v-model="unitId"
           v-model:open="unitOpen"
           :items="unitOptionsForAmount"
+          create-item
           value-key="id"
           label-key="label"
           :filter-fields="UNIT_FILTER_FIELDS"
           placeholder="Unit"
           class="flex-1 sm:w-28 sm:flex-none"
           @update:model-value="unitOpen = false"
+          @create="onCreateUnit"
         />
         <UButton
           v-if="!showAddSize && !size"
@@ -1274,6 +1289,7 @@ async function deleteList() {
               :bulk-edit-mode="bulkEditMode"
               :selected="selectedItemIds.has(li.id)"
               v-model:draft="editDraft"
+              @create-unit="onCreateEditDraftUnit"
               :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
               :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
               @toggle-done="toggleDone(li.id, li.is_done)"
@@ -1310,6 +1326,7 @@ async function deleteList() {
                     :bulk-edit-mode="bulkEditMode"
                     :selected="selectedItemIds.has(child.id)"
                     v-model:draft="editDraft"
+                    @create-unit="onCreateEditDraftUnit"
                     :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
                     :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
                     @toggle-done="toggleDone(child.id, child.is_done)"
@@ -1348,6 +1365,7 @@ async function deleteList() {
               :bulk-edit-mode="bulkEditMode"
               :selected="selectedItemIds.has(node.id)"
               v-model:draft="editDraft"
+              @create-unit="onCreateEditDraftUnit"
               :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
               :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
               @toggle-done="toggleDone(node.id, node.is_done)"
@@ -1373,6 +1391,7 @@ async function deleteList() {
                   :bulk-edit-mode="bulkEditMode"
                   :selected="selectedItemIds.has(child.id)"
                   v-model:draft="editDraft"
+                  @create-unit="onCreateEditDraftUnit"
                   :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
                   :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
                   @toggle-done="toggleDone(child.id, child.is_done)"
@@ -1417,6 +1436,7 @@ async function deleteList() {
               :bulk-edit-mode="bulkEditMode"
               :selected="selectedItemIds.has(node.id)"
               v-model:draft="editDraft"
+              @create-unit="onCreateEditDraftUnit"
               :unit-options="unitOptions ?? []"
               :extra-edit-unit-option="extraEditUnitOption"
               @toggle-done="toggleDone(node.id, node.is_done)"
@@ -1447,6 +1467,7 @@ async function deleteList() {
                   :bulk-edit-mode="bulkEditMode"
                   :selected="selectedItemIds.has(child.id)"
                   v-model:draft="editDraft"
+                  @create-unit="onCreateEditDraftUnit"
                   :unit-options="unitOptions ?? []"
                   :extra-edit-unit-option="extraEditUnitOption"
                   @toggle-done="toggleDone(child.id, child.is_done)"
@@ -1481,6 +1502,7 @@ async function deleteList() {
           :bulk-edit-mode="bulkEditMode"
           :selected="selectedItemIds.has(node.id)"
           v-model:draft="editDraft"
+          @create-unit="onCreateEditDraftUnit"
           :unit-options="unitOptions ?? []"
           :extra-edit-unit-option="extraEditUnitOption"
           @toggle-done="toggleDone(node.id, node.is_done)"
@@ -1511,6 +1533,7 @@ async function deleteList() {
               :bulk-edit-mode="bulkEditMode"
               :selected="selectedItemIds.has(child.id)"
               v-model:draft="editDraft"
+              @create-unit="onCreateEditDraftUnit"
               :unit-options="unitOptions ?? []"
               :extra-edit-unit-option="extraEditUnitOption"
               @toggle-done="toggleDone(child.id, child.is_done)"
@@ -1556,6 +1579,7 @@ async function deleteList() {
             :bulk-edit-mode="bulkEditMode"
             :selected="selectedItemIds.has(node.id)"
             v-model:draft="editDraft"
+            @create-unit="onCreateEditDraftUnit"
             :unit-options="unitOptions ?? []"
             :extra-edit-unit-option="extraEditUnitOption"
             @toggle-done="toggleDone(node.id, node.is_done)"
@@ -1581,6 +1605,7 @@ async function deleteList() {
                 :bulk-edit-mode="bulkEditMode"
                 :selected="selectedItemIds.has(child.id)"
                 v-model:draft="editDraft"
+                @create-unit="onCreateEditDraftUnit"
                 :unit-options="unitOptions ?? []"
                 :extra-edit-unit-option="extraEditUnitOption"
                 @toggle-done="toggleDone(child.id, child.is_done)"
@@ -1621,6 +1646,7 @@ async function deleteList() {
             :bulk-edit-mode="bulkEditMode"
             :selected="selectedItemIds.has(node.id)"
             v-model:draft="editDraft"
+            @create-unit="onCreateEditDraftUnit"
             :unit-options="unitOptions ?? []"
             :extra-edit-unit-option="extraEditUnitOption"
             @toggle-done="toggleDone(node.id, node.is_done)"
@@ -1646,6 +1672,7 @@ async function deleteList() {
                 :bulk-edit-mode="bulkEditMode"
                 :selected="selectedItemIds.has(child.id)"
                 v-model:draft="editDraft"
+                @create-unit="onCreateEditDraftUnit"
                 :unit-options="unitOptions ?? []"
                 :extra-edit-unit-option="extraEditUnitOption"
                 @toggle-done="toggleDone(child.id, child.is_done)"

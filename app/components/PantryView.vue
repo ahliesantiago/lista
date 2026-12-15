@@ -95,6 +95,11 @@ const { data: unitOptions } = await useAsyncData('unit-options', async () => {
   if (error) throw error
   return data
 })
+const { createUnit } = useUnitCreation(space, unitOptions)
+async function onCreateUnit(searchTerm: string) {
+  const unit = await createUnit(searchTerm)
+  if (unit) unitId.value = unit.id
+}
 
 const { data: categoryOptions } = await useAsyncData('category-options', async () => {
   const { data, error } = await supabase
@@ -831,9 +836,11 @@ async function save() {
               <AutoCloseInputMenu
                 v-model="unitId"
                 :items="unitOptionsForForm"
+                create-item
                 value-key="id"
                 label-key="name_singular"
                 :filter-fields="UNIT_FILTER_FIELDS"
+                @create="onCreateUnit"
                 class="w-full"
               />
             </UFormField>
