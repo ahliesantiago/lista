@@ -23,6 +23,7 @@ type ItemRow = {
   }[]
   item: {
     name: string
+    deleted_at: string | null
     item_categories: {
       is_primary: boolean
       is_primary_subcategory: boolean
@@ -87,6 +88,11 @@ const isEditing = computed(() => props.editingId === props.item.id)
 // Only a list-only item (no master link) actually owns its name.
 const displayName = computed(() => props.item.item?.name ?? props.item.name)
 
+// a soft-deleted master item keeps its row (and this link) intact - see
+// deleteItem() in items/index.vue - so this just flags that the linked
+// item is currently sitting in Trash, not actually broken
+const linkedItemDeleted = computed(() => !!props.item.item_id && !!props.item.item?.deleted_at)
+
 const mainCategories = computed(() => props.item.item?.item_categories.filter((ic) => !ic.categories?.parent_id) ?? [])
 const subcategories = computed(() => props.item.item?.item_categories.filter((ic) => ic.categories?.parent_id) ?? [])
 
@@ -144,6 +150,18 @@ const editUnitOptionsForAmount = computed(() => {
             }"
           >
             {{ displayName }}
+            <UIcon
+              v-if="variant === 'checklist' && item.item_id && linkedItemDeleted"
+              name="i-lucide-link-2-off"
+              class="text-warning inline-block size-3"
+              title="Linked item was deleted from the master list"
+            />
+            <UIcon
+              v-else-if="variant === 'checklist' && item.item_id"
+              name="i-lucide-link-2"
+              class="text-muted inline-block size-3"
+              title="Linked to the master item list"
+            />
             <template v-if="variant === 'checklist'">
               <span v-if="item.amount != null" class="text-muted text-sm">
                 {{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>
@@ -167,6 +185,18 @@ const editUnitOptionsForAmount = computed(() => {
           <span :class="{ 'text-muted line-through': item.is_done || item.is_cancelled, italic: item.is_cancelled }">
             {{ displayName }}
             <UBadge v-if="item.is_cancelled" size="sm" variant="subtle" color="neutral">Not needed</UBadge>
+            <UIcon
+              v-if="item.item_id && linkedItemDeleted"
+              name="i-lucide-link-2-off"
+              class="text-warning inline-block size-3"
+              title="Linked item was deleted from the master list"
+            />
+            <UIcon
+              v-else-if="item.item_id"
+              name="i-lucide-link-2"
+              class="text-muted inline-block size-3"
+              title="Linked to the master item list"
+            />
             <span v-if="item.amount != null" class="text-muted text-sm">
               {{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>
             </span>

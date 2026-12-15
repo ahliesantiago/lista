@@ -62,7 +62,7 @@ const { data: listItems } = await useAsyncData(`list-items-${listId}`, async () 
       id, name, amount, size, notes, is_done, is_cancelled, item_id, parent_id, sort_order,
       unit:units!list_items_unit_id_fkey(id, name_singular, name_plural),
       list_item_sources(quantity, unit:units(name_singular, name_plural), recipe:recipes(id, name)),
-      item:items(name, item_categories(is_primary, is_primary_subcategory, categories(id, name, parent_id)), item_tags(is_primary, tags(id, name)))
+      item:items(name, deleted_at, item_categories(is_primary, is_primary_subcategory, categories(id, name, parent_id)), item_tags(is_primary, tags(id, name)))
     `)
     .eq('list_id', listId)
     .is('deleted_at', null)
@@ -554,7 +554,7 @@ async function insertListItem(pending: PendingAdd) {
     sort_order: itemTree.value.length,
     unit: unitMatch ? { id: unitMatch.id, name_singular: unitMatch.name_singular, name_plural: unitMatch.name_plural } : null,
     list_item_sources: [],
-    item: { name: resolvedName, item_categories: optionMatch?.item_categories ?? [], item_tags: optionMatch?.item_tags ?? [] },
+    item: { name: resolvedName, deleted_at: null, item_categories: optionMatch?.item_categories ?? [], item_tags: optionMatch?.item_tags ?? [] },
     children: [],
   })
 
@@ -805,7 +805,7 @@ async function submitBulkReview() {
         sort_order: baseIndex + i,
         unit: null,
         list_item_sources: [],
-        item: { name: r.name, item_categories: optionMatch?.item_categories ?? [], item_tags: optionMatch?.item_tags ?? [] },
+        item: { name: r.name, deleted_at: null, item_categories: optionMatch?.item_categories ?? [], item_tags: optionMatch?.item_tags ?? [] },
         children: [],
       })
     })
