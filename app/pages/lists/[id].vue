@@ -842,16 +842,14 @@ async function toggleCancelled(id: string, isCancelled: boolean) {
   }
 }
 
+// only touches completion state - cancelled items are a separate bucket
+// this shouldn't reach into at all, in either direction
 async function checkAll(done: boolean) {
-  const patch: { is_done: boolean; is_cancelled?: boolean } = { is_done: done }
-  if (done) patch.is_cancelled = false
-  await supabase.from('list_items').update(patch).eq('list_id', listId)
+  await supabase.from('list_items').update({ is_done: done }).eq('list_id', listId).eq('is_cancelled', false)
   for (const parent of itemTree.value) {
-    parent.is_done = done
-    if (done) parent.is_cancelled = false
+    if (!parent.is_cancelled) parent.is_done = done
     for (const child of parent.children) {
-      child.is_done = done
-      if (done) child.is_cancelled = false
+      if (!child.is_cancelled) child.is_done = done
     }
   }
 }
@@ -1272,7 +1270,6 @@ async function deleteList() {
               :marker="markerFor(itemTree.indexOf(li), 0)"
               :nest-button="viewMode === 'edit' && itemTree.indexOf(li) > 0 && li.children.length === 0 ? 'indent' : null"
               :reorderable="viewMode === 'edit'"
-              :editable="viewMode === 'edit'"
               :editing-id="editingItemId"
               :bulk-edit-mode="bulkEditMode"
               :selected="selectedItemIds.has(li.id)"
@@ -1309,7 +1306,6 @@ async function deleteList() {
                     :marker="markerFor(li.children.indexOf(child), 1)"
                     :nest-button="viewMode === 'edit' ? 'outdent' : null"
                     :reorderable="viewMode === 'edit'"
-                    :editable="viewMode === 'edit'"
                     :editing-id="editingItemId"
                     :bulk-edit-mode="bulkEditMode"
                     :selected="selectedItemIds.has(child.id)"
@@ -1348,7 +1344,6 @@ async function deleteList() {
               :marker="markerFor(itemTree.indexOf(node), 0)"
               :nest-button="null"
               :reorderable="false"
-              :editable="viewMode === 'edit'"
               :editing-id="editingItemId"
               :bulk-edit-mode="bulkEditMode"
               :selected="selectedItemIds.has(node.id)"
@@ -1374,7 +1369,6 @@ async function deleteList() {
                   :marker="markerFor(node.children.indexOf(child), 1)"
                   :nest-button="null"
                   :reorderable="false"
-                  :editable="viewMode === 'edit'"
                   :editing-id="editingItemId"
                   :bulk-edit-mode="bulkEditMode"
                   :selected="selectedItemIds.has(child.id)"
@@ -1419,7 +1413,6 @@ async function deleteList() {
               :marker="null"
               :nest-button="null"
               :reorderable="false"
-              :editable="viewMode === 'edit'"
               :editing-id="editingItemId"
               :bulk-edit-mode="bulkEditMode"
               :selected="selectedItemIds.has(node.id)"
@@ -1441,7 +1434,7 @@ async function deleteList() {
               <template v-for="(child, j) in node.children" :key="child.id">
                 <li v-if="isDoneSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">Done</li>
                 <li v-if="isCancelledSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">
-                  Cancelled
+                  Cancelled / Not Needed
                 </li>
                 <li>
                 <ListItemRow
@@ -1450,7 +1443,6 @@ async function deleteList() {
                   :marker="null"
                   :nest-button="null"
                   :reorderable="false"
-                  :editable="viewMode === 'edit'"
                   :editing-id="editingItemId"
                   :bulk-edit-mode="bulkEditMode"
                   :selected="selectedItemIds.has(child.id)"
@@ -1485,7 +1477,6 @@ async function deleteList() {
           :marker="null"
           :nest-button="null"
           :reorderable="false"
-          :editable="viewMode === 'edit'"
           :editing-id="editingItemId"
           :bulk-edit-mode="bulkEditMode"
           :selected="selectedItemIds.has(node.id)"
@@ -1507,7 +1498,7 @@ async function deleteList() {
           <template v-for="(child, j) in node.children" :key="child.id">
             <li v-if="isDoneSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">Done</li>
             <li v-if="isCancelledSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">
-              Cancelled
+              Cancelled / Not Needed
             </li>
             <li>
             <ListItemRow
@@ -1516,7 +1507,6 @@ async function deleteList() {
               :marker="null"
               :nest-button="null"
               :reorderable="false"
-              :editable="viewMode === 'edit'"
               :editing-id="editingItemId"
               :bulk-edit-mode="bulkEditMode"
               :selected="selectedItemIds.has(child.id)"
@@ -1562,7 +1552,6 @@ async function deleteList() {
             :marker="null"
             :nest-button="null"
             :reorderable="false"
-            :editable="viewMode === 'edit'"
             :editing-id="editingItemId"
             :bulk-edit-mode="bulkEditMode"
             :selected="selectedItemIds.has(node.id)"
@@ -1588,7 +1577,6 @@ async function deleteList() {
                 :marker="null"
                 :nest-button="null"
                 :reorderable="false"
-                :editable="viewMode === 'edit'"
                 :editing-id="editingItemId"
                 :bulk-edit-mode="bulkEditMode"
                 :selected="selectedItemIds.has(child.id)"
@@ -1619,7 +1607,7 @@ async function deleteList() {
         @click="cancelledSectionOpen = !cancelledSectionOpen"
       >
         <UIcon :name="cancelledSectionOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
-        Cancelled ({{ cancelledNodes.length }})
+        Cancelled / Not Needed ({{ cancelledNodes.length }})
       </button>
       <ul v-if="cancelledSectionOpen" class="flex flex-col gap-2">
         <li v-for="node in cancelledNodes" :key="node.id">
@@ -1629,7 +1617,6 @@ async function deleteList() {
             :marker="null"
             :nest-button="null"
             :reorderable="false"
-            :editable="viewMode === 'edit'"
             :editing-id="editingItemId"
             :bulk-edit-mode="bulkEditMode"
             :selected="selectedItemIds.has(node.id)"
@@ -1655,7 +1642,6 @@ async function deleteList() {
                 :marker="null"
                 :nest-button="null"
                 :reorderable="false"
-                :editable="viewMode === 'edit'"
                 :editing-id="editingItemId"
                 :bulk-edit-mode="bulkEditMode"
                 :selected="selectedItemIds.has(child.id)"

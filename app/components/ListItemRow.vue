@@ -54,7 +54,6 @@ const props = defineProps<{
   // or outdenting this particular row is actually valid
   nestButton: 'indent' | 'outdent' | null
   reorderable: boolean
-  editable: boolean
   editingId: string | null
   // while true, the left checkbox/marker slot (normally is_done for
   // checklist, a bare marker for plain) is repurposed for bulk selection
@@ -163,8 +162,8 @@ const editUnitOptionsForAmount = computed(() => {
               title="Linked to the master item list"
             />
             <template v-if="variant === 'checklist'">
-              <span v-if="item.amount != null" class="text-muted text-sm">
-                {{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>
+              <span v-if="item.amount != null" class="text-muted ml-1 text-sm">
+                ({{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>)
               </span>
               <span v-if="item.size" class="text-muted text-sm">({{ item.size }})</span>
               <span v-if="item.notes" class="text-muted block text-xs">{{ item.notes }}</span>
@@ -184,7 +183,6 @@ const editUnitOptionsForAmount = computed(() => {
           <UCheckbox color="primary" :model-value="item.is_done" @update:model-value="emit('toggle-done')" />
           <span :class="{ 'text-muted line-through': item.is_done || item.is_cancelled, italic: item.is_cancelled }">
             {{ displayName }}
-            <UBadge v-if="item.is_cancelled" size="sm" variant="subtle" color="neutral">Not needed</UBadge>
             <UIcon
               v-if="item.item_id && linkedItemDeleted"
               name="i-lucide-link-2-off"
@@ -197,8 +195,8 @@ const editUnitOptionsForAmount = computed(() => {
               class="text-muted inline-block size-3"
               title="Linked to the master item list"
             />
-            <span v-if="item.amount != null" class="text-muted text-sm">
-              {{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>
+            <span v-if="item.amount != null" class="text-muted ml-1 text-sm">
+              ({{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>)
             </span>
             <span v-if="item.size" class="text-muted text-sm">({{ item.size }})</span>
             <span v-if="item.notes" class="text-muted block text-xs">{{ item.notes }}</span>
@@ -282,10 +280,7 @@ const editUnitOptionsForAmount = computed(() => {
           :title="item.is_cancelled ? 'Restore' : 'Mark as not needed for now'"
           @click="emit('toggle-cancelled')"
         />
-        <template v-if="editable">
-          <UButton size="sm" variant="ghost" icon="i-lucide-pencil" @click="emit('start-edit')" />
-          <UButton size="sm" variant="ghost" color="error" icon="i-lucide-trash-2" @click="emit('remove')" />
-        </template>
+        <UButton size="sm" variant="ghost" icon="i-lucide-pencil" @click="emit('start-edit')" />
         <UIcon
           v-if="reorderable"
           name="i-lucide-grip-vertical"
@@ -405,6 +400,9 @@ const editUnitOptionsForAmount = computed(() => {
       <div class="flex gap-2">
         <UButton size="sm" @click="emit('save-edit')">Save</UButton>
         <UButton size="sm" variant="ghost" @click="emit('cancel-edit')">Cancel</UButton>
+        <UButton size="sm" variant="ghost" color="error" icon="i-lucide-trash-2" class="ml-auto" @click="emit('remove')">
+          Delete
+        </UButton>
       </div>
     </div>
   </div>
