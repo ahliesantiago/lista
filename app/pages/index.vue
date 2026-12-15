@@ -63,10 +63,10 @@ const householdTiles = [
       <div class="rounded border border-default p-5" :class="{ 'sm:col-span-2': !favoriteRecipes?.length }">
         <h3 class="mb-3 text-base font-semibold">Lists</h3>
         <p v-if="!activeLists?.length" class="text-muted mb-3 text-sm">No active lists yet.</p>
-        <ul v-else class="mb-3 flex flex-col gap-1.5 text-sm">
-          <li v-for="l in activeLists.slice(0, 6)" :key="l.id" class="flex items-center gap-1.5">
+        <ul v-else class="mb-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+          <li v-for="l in activeLists.slice(0, 6)" :key="l.id" class="flex min-w-0 items-center gap-1.5">
             <UIcon v-if="l.is_pinned" name="i-lucide-pin" class="text-muted size-3.5 shrink-0" />
-            <NuxtLink :to="`/lists/${l.id}`" class="hover:text-primary">{{ l.name }}</NuxtLink>
+            <NuxtLink :to="`/lists/${l.id}`" class="truncate hover:text-primary">{{ l.name }}</NuxtLink>
           </li>
         </ul>
         <p v-if="activeLists && activeLists.length > 6" class="text-muted mb-3 text-xs">

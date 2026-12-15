@@ -13,6 +13,7 @@ type ItemRow = {
   size: string | null
   notes: string | null
   is_done: boolean
+  is_cancelled: boolean
   item_id: string | null
   unit: { id: string; name_singular: string; name_plural: string } | null
   list_item_sources: {
@@ -66,6 +67,7 @@ const draft = defineModel<EditDraft | null>('draft', { required: true })
 
 const emit = defineEmits<{
   'toggle-done': []
+  'toggle-cancelled': []
   'start-edit': []
   'cancel-edit': []
   'save-edit': []
@@ -135,7 +137,12 @@ const editUnitOptionsForAmount = computed(() => {
       <div class="flex min-w-0 flex-1 items-center gap-1">
         <label v-if="bulkEditMode" class="flex flex-1 items-center gap-3">
           <UCheckbox color="neutral" :model-value="selected" @update:model-value="emit('toggle-select')" />
-          <span :class="{ 'text-muted line-through': variant === 'checklist' && item.is_done }">
+          <span
+            :class="{
+              'text-muted line-through': variant === 'checklist' && (item.is_done || item.is_cancelled),
+              italic: variant === 'checklist' && item.is_cancelled,
+            }"
+          >
             {{ displayName }}
             <template v-if="variant === 'checklist'">
               <span v-if="item.amount != null" class="text-muted text-sm">
@@ -157,8 +164,9 @@ const editUnitOptionsForAmount = computed(() => {
 
         <label v-else class="flex flex-1 items-center gap-3">
           <UCheckbox color="primary" :model-value="item.is_done" @update:model-value="emit('toggle-done')" />
-          <span :class="{ 'text-muted line-through': item.is_done }">
+          <span :class="{ 'text-muted line-through': item.is_done || item.is_cancelled, italic: item.is_cancelled }">
             {{ displayName }}
+            <UBadge v-if="item.is_cancelled" size="sm" variant="subtle" color="neutral">Not needed</UBadge>
             <span v-if="item.amount != null" class="text-muted text-sm">
               {{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>
             </span>
@@ -235,6 +243,14 @@ const editUnitOptionsForAmount = computed(() => {
           icon="i-lucide-chevron-left"
           title="Move to top level"
           @click="emit('nest')"
+        />
+        <UButton
+          v-if="variant === 'checklist' && !bulkEditMode"
+          size="sm"
+          variant="ghost"
+          :icon="item.is_cancelled ? 'i-lucide-rotate-ccw' : 'i-lucide-ban'"
+          :title="item.is_cancelled ? 'Restore' : 'Mark as not needed for now'"
+          @click="emit('toggle-cancelled')"
         />
         <template v-if="editable">
           <UButton size="sm" variant="ghost" icon="i-lucide-pencil" @click="emit('start-edit')" />

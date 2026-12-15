@@ -13,15 +13,26 @@ type Classified = {
 }
 
 export function useGroupedItemTree<
-  TChild extends { id: string; name: string; is_done: boolean },
+  TChild extends { id: string; name: string; is_done: boolean; is_cancelled: boolean },
   TNode extends TChild & Classified & { children: TChild[] },
 >(itemTree: Ref<TNode[]>, sortBy: Ref<TreeSortBy>, groupBy: Ref<TreeGroupBy>, moveDoneToBottom: Ref<boolean>) {
   const { primaryCategoryKeys, categoryAndSubcategoryKeys, primaryTagKeys } = useItemCategorization()
 
-  function orderNodes<T extends { name: string; is_done: boolean }>(nodes: T[]): T[] {
-    const ordered = sortBy.value === 'name-asc' ? [...nodes].sort((a, b) => a.name.localeCompare(b.name)) : nodes
+  function sortOnly<T extends { name: string }>(nodes: T[]): T[] {
+    return sortBy.value === 'name-asc' ? [...nodes].sort((a, b) => a.name.localeCompare(b.name)) : nodes
+  }
+
+  // children still move done/cancelled rows to the bottom of their own
+  // parent's list, in place - that's a much smaller scope than top-level
+  // grouping and isn't what "one shared section, not one per group" refers to
+  function orderNodes<T extends { name: string; is_done: boolean; is_cancelled: boolean }>(nodes: T[]): T[] {
+    const ordered = sortOnly(nodes)
     if (!moveDoneToBottom.value) return ordered
-    return [...ordered.filter((n) => !n.is_done), ...ordered.filter((n) => n.is_done)]
+    return [
+      ...ordered.filter((n) => !n.is_done && !n.is_cancelled),
+      ...ordered.filter((n) => n.is_done && !n.is_cancelled),
+      ...ordered.filter((n) => n.is_cancelled),
+    ]
   }
 
   function groupKeys(node: TNode): string[] {
@@ -32,24 +43,31 @@ export function useGroupedItemTree<
   }
 
   const displayNodes = computed<TNode[]>(() =>
-    itemTree.value.map((node) => ({ ...node, children: orderNodes(node.children) })),
+    sortOnly(itemTree.value).map((node) => ({ ...node, children: orderNodes(node.children) })),
   )
+
+  // done/cancelled top-level nodes are pulled out of the normal flow
+  // entirely when moveDoneToBottom is on, into one shared Done and one
+  // shared Cancelled section instead of a heading inside every group
+  const pendingDisplayNodes = computed(() =>
+    moveDoneToBottom.value ? displayNodes.value.filter((n) => !n.is_done && !n.is_cancelled) : displayNodes.value,
+  )
+  const doneNodes = computed(() => (moveDoneToBottom.value ? displayNodes.value.filter((n) => n.is_done && !n.is_cancelled) : []))
+  const cancelledNodes = computed(() => (moveDoneToBottom.value ? displayNodes.value.filter((n) => n.is_cancelled) : []))
 
   const groupedTree = computed(() => {
     if (groupBy.value === 'none') return null
     const buckets = new Map<string, TNode[]>()
-    for (const node of displayNodes.value) {
+    for (const node of pendingDisplayNodes.value) {
       for (const key of groupKeys(node)) {
         if (!buckets.has(key)) buckets.set(key, [])
         buckets.get(key)!.push(node)
       }
     }
-    return [...buckets.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([groupName, nodes]) => [groupName, orderNodes(nodes)] as const)
+    return [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0]))
   })
 
-  const flatSortedTree = computed(() => (groupBy.value === 'none' ? orderNodes(displayNodes.value) : null))
+  const flatSortedTree = computed(() => (groupBy.value === 'none' ? pendingDisplayNodes.value : null))
 
-  return { displayNodes, groupedTree, flatSortedTree }
+  return { displayNodes, groupedTree, flatSortedTree, doneNodes, cancelledNodes }
 }

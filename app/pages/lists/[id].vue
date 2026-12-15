@@ -36,7 +36,7 @@ const { data: list } = await useAsyncData(`list-${listId}`, async () => {
   const { data, error } = await supabase
     .from('lists')
     .select(`
-      id, name, description, notes, status, move_done_to_bottom, list_type,
+      id, name, description, notes, status, move_done_to_bottom, list_type, scheduled_date,
       list_categories(categories(id, name, parent_id)),
       list_tags(tags(id, name))
     `)
@@ -59,7 +59,7 @@ const { data: listItems } = await useAsyncData(`list-items-${listId}`, async () 
   const { data, error } = await supabase
     .from('list_items')
     .select(`
-      id, name, amount, size, notes, is_done, item_id, parent_id, sort_order,
+      id, name, amount, size, notes, is_done, is_cancelled, item_id, parent_id, sort_order,
       unit:units!list_items_unit_id_fkey(id, name_singular, name_plural),
       list_item_sources(quantity, unit:units(name_singular, name_plural), recipe:recipes(id, name)),
       item:items(name, item_categories(is_primary, is_primary_subcategory, categories(id, name, parent_id)), item_tags(is_primary, tags(id, name)))
@@ -218,20 +218,38 @@ const groupBy = ref<TreeGroupBy>('none')
 const moveDoneToBottom = ref(list.value?.move_done_to_bottom ?? false)
 watch(moveDoneToBottom, (v) => saveListField({ move_done_to_bottom: v }))
 
-const { groupedTree, flatSortedTree } = useGroupedItemTree(itemTree, sortBy, groupBy, moveDoneToBottom)
+const { groupedTree, flatSortedTree, doneNodes, cancelledNodes } = useGroupedItemTree(
+  itemTree,
+  sortBy,
+  groupBy,
+  moveDoneToBottom,
+)
+
+const doneSectionOpen = ref(true)
+const cancelledSectionOpen = ref(true)
 
 function groupParentName(groupName: string): string | null {
   if (groupBy.value !== 'category_subcategory') return null
   return parentCategoryNameFor(categoryOptions.value ?? [], groupName)
 }
 
-// nodes are already done-items-trailing when moveDoneToBottom is on (see
-// orderNodes() in useGroupedItemTree) - this just finds the transition
-// point to drop a "Done" heading in front of, for any such list (top-level,
-// per-group, or a parent's children)
+// top-level done/cancelled nodes are pulled into one shared section each
+// (see doneNodes/cancelledNodes in useGroupedItemTree) rather than getting a
+// heading inside every group - a parent's own children still move done/
+// cancelled rows to the bottom of just that children list, in place, so
+// these two helpers just find the transition point to drop a heading in
+// front of there
 function isDoneSectionStart<T extends { is_done: boolean }>(nodes: T[] | null | undefined, index: number): boolean {
   if (!nodes) return false
   return moveDoneToBottom.value && !!nodes[index]?.is_done && (index === 0 || !nodes[index - 1]!.is_done)
+}
+
+function isCancelledSectionStart<T extends { is_cancelled: boolean }>(
+  nodes: T[] | null | undefined,
+  index: number,
+): boolean {
+  if (!nodes) return false
+  return moveDoneToBottom.value && !!nodes[index]?.is_cancelled && (index === 0 || !nodes[index - 1]!.is_cancelled)
 }
 
 // bullet/numbered lists have no sort/group/done-to-bottom UI at all (see
@@ -300,6 +318,19 @@ tagOptions.value = tagOptionsInitial.value ?? []
 const name = ref(list.value?.name ?? '')
 const description = ref(list.value?.description ?? '')
 const notes = ref(list.value?.notes ?? '')
+const scheduledDate = ref(list.value?.scheduled_date ?? '')
+
+function formatScheduledDate(dateKey: string) {
+  // "T00:00:00" forces local-time parsing - new Date("YYYY-MM-DD") alone is
+  // parsed as UTC midnight, which renders as the wrong calendar day in any
+  // timezone behind UTC
+  return new Date(`${dateKey}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function clearScheduledDate() {
+  scheduledDate.value = ''
+  saveListField({ scheduled_date: null })
+}
 
 const viewMode = ref<'view' | 'edit'>(route.query.new === '1' ? 'edit' : 'view')
 
@@ -326,7 +357,12 @@ async function saveListField(patch: Record<string, unknown>) {
 // dispatch blur before Vue's patch), so save explicitly on the way out
 async function toggleViewMode() {
   if (viewMode.value === 'edit') {
-    await saveListField({ name: name.value, description: description.value || null, notes: notes.value || null })
+    await saveListField({
+      name: name.value,
+      description: description.value || null,
+      notes: notes.value || null,
+      scheduled_date: scheduledDate.value || null,
+    })
   }
   viewMode.value = viewMode.value === 'view' ? 'edit' : 'view'
 }
@@ -504,6 +540,7 @@ async function insertListItem(pending: PendingAdd) {
     size: sizeValue,
     notes: notesValue,
     is_done: false,
+    is_cancelled: false,
     item_id: itemId,
     parent_id: null,
     sort_order: itemTree.value.length,
@@ -618,6 +655,7 @@ async function addPlainItem() {
     size: null,
     notes: null,
     is_done: false,
+    is_cancelled: false,
     item_id: null,
     parent_id: null,
     sort_order: itemTree.value.length,
@@ -652,6 +690,7 @@ async function addPlainItems(lines: string[]) {
       size: null,
       notes: null,
       is_done: false,
+      is_cancelled: false,
       item_id: null,
       parent_id: null,
       sort_order: baseIndex + i,
@@ -752,6 +791,7 @@ async function submitBulkReview() {
         size: null,
         notes: null,
         is_done: false,
+        is_cancelled: false,
         item_id: r.itemId,
         parent_id: null,
         sort_order: baseIndex + i,
@@ -769,17 +809,42 @@ async function submitBulkReview() {
   bulkDraftRows.value = []
 }
 
+// done and cancelled are mutually exclusive - marking one clears the other
 async function toggleDone(id: string, isDone: boolean) {
-  await supabase.from('list_items').update({ is_done: !isDone }).eq('id', id)
+  const nextDone = !isDone
+  const patch: { is_done: boolean; is_cancelled?: boolean } = { is_done: nextDone }
+  if (nextDone) patch.is_cancelled = false
+  await supabase.from('list_items').update(patch).eq('id', id)
   const found = findItem(id)
-  if (found) found.item.is_done = !isDone
+  if (found) {
+    found.item.is_done = nextDone
+    if (nextDone) found.item.is_cancelled = false
+  }
+}
+
+async function toggleCancelled(id: string, isCancelled: boolean) {
+  const nextCancelled = !isCancelled
+  const patch: { is_cancelled: boolean; is_done?: boolean } = { is_cancelled: nextCancelled }
+  if (nextCancelled) patch.is_done = false
+  await supabase.from('list_items').update(patch).eq('id', id)
+  const found = findItem(id)
+  if (found) {
+    found.item.is_cancelled = nextCancelled
+    if (nextCancelled) found.item.is_done = false
+  }
 }
 
 async function checkAll(done: boolean) {
-  await supabase.from('list_items').update({ is_done: done }).eq('list_id', listId)
+  const patch: { is_done: boolean; is_cancelled?: boolean } = { is_done: done }
+  if (done) patch.is_cancelled = false
+  await supabase.from('list_items').update(patch).eq('list_id', listId)
   for (const parent of itemTree.value) {
     parent.is_done = done
-    for (const child of parent.children) child.is_done = done
+    if (done) parent.is_cancelled = false
+    for (const child of parent.children) {
+      child.is_done = done
+      if (done) child.is_cancelled = false
+    }
   }
 }
 
@@ -955,6 +1020,10 @@ async function deleteList() {
         <p v-if="list.description" class="text-muted mb-2 text-sm">{{ list.description }}</p>
         <p v-if="list.notes && list.list_type !== 'note'" class="text-muted mb-2 text-sm">{{ list.notes }}</p>
         <p v-if="list.list_type === 'note' && list.notes" class="mb-2 whitespace-pre-wrap">{{ list.notes }}</p>
+        <p v-if="list.scheduled_date" class="text-muted mb-2 flex items-center gap-1.5 text-sm">
+          <UIcon name="i-lucide-calendar" class="size-4" />
+          {{ formatScheduledDate(list.scheduled_date) }}
+        </p>
         <div class="flex flex-wrap gap-1">
           <UBadge v-for="c in selectedCategories" :key="c.id" size="sm" variant="solid">{{ c.name }}</UBadge>
           <UBadge v-for="c in selectedSubcategories" :key="c.id" size="sm" variant="subtle">{{ c.name }}</UBadge>
@@ -988,6 +1057,17 @@ async function deleteList() {
           class="mb-2 w-full"
           @blur="saveListField({ notes: notes || null })"
         />
+        <UFormField label="Schedule" hint="Optional" class="mb-2">
+          <div class="flex items-center gap-2">
+            <UInput
+              v-model="scheduledDate"
+              type="date"
+              class="w-44"
+              @blur="saveListField({ scheduled_date: scheduledDate || null })"
+            />
+            <UButton v-if="scheduledDate" size="sm" variant="ghost" icon="i-lucide-x" title="Clear" @click="clearScheduledDate" />
+          </div>
+        </UFormField>
         <div class="mb-2 flex flex-col gap-2 sm:flex-row">
           <UFormField label="Categories" hint="Up to 2 (optional)" class="flex-1">
             <AutoCloseInputMenu
@@ -1192,6 +1272,7 @@ async function deleteList() {
               :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
               :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
               @toggle-done="toggleDone(li.id, li.is_done)"
+              @toggle-cancelled="toggleCancelled(li.id, li.is_cancelled)"
               @toggle-select="toggleItemSelected(li.id)"
               @start-edit="startEdit(li)"
               @cancel-edit="cancelEdit"
@@ -1228,6 +1309,7 @@ async function deleteList() {
                     :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
                     :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
                     @toggle-done="toggleDone(child.id, child.is_done)"
+                    @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
                     @toggle-select="toggleItemSelected(child.id)"
                     @start-edit="startEdit(child)"
                     @cancel-edit="cancelEdit"
@@ -1266,6 +1348,7 @@ async function deleteList() {
               :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
               :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
               @toggle-done="toggleDone(node.id, node.is_done)"
+              @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
               @toggle-select="toggleItemSelected(node.id)"
               @start-edit="startEdit(node)"
               @cancel-edit="cancelEdit"
@@ -1291,6 +1374,7 @@ async function deleteList() {
                   :unit-options="list.list_type === 'checklist' ? (unitOptions ?? []) : []"
                   :extra-edit-unit-option="list.list_type === 'checklist' ? extraEditUnitOption : null"
                   @toggle-done="toggleDone(child.id, child.is_done)"
+                  @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
                   @toggle-select="toggleItemSelected(child.id)"
                   @start-edit="startEdit(child)"
                   @cancel-edit="cancelEdit"
@@ -1319,8 +1403,7 @@ async function deleteList() {
           {{ groupName }}
         </h2>
         <ul class="flex flex-col gap-2">
-          <template v-for="(node, i) in nodes" :key="node.id">
-            <li v-if="isDoneSectionStart(nodes, i)" class="text-muted mt-1 text-sm font-semibold">Done</li>
+          <template v-for="node in nodes" :key="node.id">
             <li>
             <ListItemRow
               :item="node"
@@ -1336,6 +1419,7 @@ async function deleteList() {
               :unit-options="unitOptions ?? []"
               :extra-edit-unit-option="extraEditUnitOption"
               @toggle-done="toggleDone(node.id, node.is_done)"
+              @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
               @toggle-select="toggleItemSelected(node.id)"
               @start-edit="startEdit(node)"
               @cancel-edit="cancelEdit"
@@ -1348,6 +1432,9 @@ async function deleteList() {
             <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
               <template v-for="(child, j) in node.children" :key="child.id">
                 <li v-if="isDoneSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">Done</li>
+                <li v-if="isCancelledSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">
+                  Cancelled
+                </li>
                 <li>
                 <ListItemRow
                   :item="child"
@@ -1363,6 +1450,7 @@ async function deleteList() {
                   :unit-options="unitOptions ?? []"
                   :extra-edit-unit-option="extraEditUnitOption"
                   @toggle-done="toggleDone(child.id, child.is_done)"
+                  @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
                   @toggle-select="toggleItemSelected(child.id)"
                   @start-edit="startEdit(child)"
                   @cancel-edit="cancelEdit"
@@ -1381,8 +1469,7 @@ async function deleteList() {
       </div>
     </template>
     <ul v-else class="flex flex-col gap-2">
-      <template v-for="(node, i) in flatSortedTree" :key="node.id">
-        <li v-if="isDoneSectionStart(flatSortedTree, i)" class="text-muted mt-1 text-sm font-semibold">Done</li>
+      <template v-for="node in flatSortedTree" :key="node.id">
         <li>
         <ListItemRow
           :item="node"
@@ -1398,6 +1485,7 @@ async function deleteList() {
           :unit-options="unitOptions ?? []"
           :extra-edit-unit-option="extraEditUnitOption"
           @toggle-done="toggleDone(node.id, node.is_done)"
+          @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
           @toggle-select="toggleItemSelected(node.id)"
           @start-edit="startEdit(node)"
           @cancel-edit="cancelEdit"
@@ -1410,6 +1498,9 @@ async function deleteList() {
         <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
           <template v-for="(child, j) in node.children" :key="child.id">
             <li v-if="isDoneSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">Done</li>
+            <li v-if="isCancelledSectionStart(node.children, j)" class="text-muted mt-1 text-sm font-semibold">
+              Cancelled
+            </li>
             <li>
             <ListItemRow
               :item="child"
@@ -1425,6 +1516,7 @@ async function deleteList() {
               :unit-options="unitOptions ?? []"
               :extra-edit-unit-option="extraEditUnitOption"
               @toggle-done="toggleDone(child.id, child.is_done)"
+              @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
               @toggle-select="toggleItemSelected(child.id)"
               @start-edit="startEdit(child)"
               @cancel-edit="cancelEdit"
@@ -1441,6 +1533,143 @@ async function deleteList() {
       </template>
     </ul>
     <p v-if="itemTree.length === 0" class="text-muted text-sm">No items yet.</p>
+
+    <!-- done/cancelled top-level items are pulled out of every group/list
+         above into one shared, collapsible section each - see doneNodes/
+         cancelledNodes in useGroupedItemTree -->
+    <div v-if="doneNodes.length > 0" class="mb-4">
+      <button
+        type="button"
+        class="text-muted mb-2 flex items-center gap-1 text-base font-semibold"
+        @click="doneSectionOpen = !doneSectionOpen"
+      >
+        <UIcon :name="doneSectionOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
+        Done ({{ doneNodes.length }})
+      </button>
+      <ul v-if="doneSectionOpen" class="flex flex-col gap-2">
+        <li v-for="node in doneNodes" :key="node.id">
+          <ListItemRow
+            :item="node"
+            variant="checklist"
+            :marker="null"
+            :nest-button="null"
+            :reorderable="false"
+            :editable="viewMode === 'edit'"
+            :editing-id="editingItemId"
+            :bulk-edit-mode="bulkEditMode"
+            :selected="selectedItemIds.has(node.id)"
+            v-model:draft="editDraft"
+            :unit-options="unitOptions ?? []"
+            :extra-edit-unit-option="extraEditUnitOption"
+            @toggle-done="toggleDone(node.id, node.is_done)"
+            @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
+            @toggle-select="toggleItemSelected(node.id)"
+            @start-edit="startEdit(node)"
+            @cancel-edit="cancelEdit"
+            @save-edit="saveEdit(node.id)"
+            @remove="removeItem(node.id)"
+            @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
+            @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
+            @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
+          />
+          <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
+            <li v-for="child in node.children" :key="child.id">
+              <ListItemRow
+                :item="child"
+                variant="checklist"
+                :marker="null"
+                :nest-button="null"
+                :reorderable="false"
+                :editable="viewMode === 'edit'"
+                :editing-id="editingItemId"
+                :bulk-edit-mode="bulkEditMode"
+                :selected="selectedItemIds.has(child.id)"
+                v-model:draft="editDraft"
+                :unit-options="unitOptions ?? []"
+                :extra-edit-unit-option="extraEditUnitOption"
+                @toggle-done="toggleDone(child.id, child.is_done)"
+                @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
+                @toggle-select="toggleItemSelected(child.id)"
+                @start-edit="startEdit(child)"
+                @cancel-edit="cancelEdit"
+                @save-edit="saveEdit(child.id)"
+                @remove="removeItem(child.id)"
+                @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
+                @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
+                @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
+              />
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <div v-if="cancelledNodes.length > 0" class="mb-4">
+      <button
+        type="button"
+        class="text-muted mb-2 flex items-center gap-1 text-base font-semibold"
+        @click="cancelledSectionOpen = !cancelledSectionOpen"
+      >
+        <UIcon :name="cancelledSectionOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
+        Cancelled ({{ cancelledNodes.length }})
+      </button>
+      <ul v-if="cancelledSectionOpen" class="flex flex-col gap-2">
+        <li v-for="node in cancelledNodes" :key="node.id">
+          <ListItemRow
+            :item="node"
+            variant="checklist"
+            :marker="null"
+            :nest-button="null"
+            :reorderable="false"
+            :editable="viewMode === 'edit'"
+            :editing-id="editingItemId"
+            :bulk-edit-mode="bulkEditMode"
+            :selected="selectedItemIds.has(node.id)"
+            v-model:draft="editDraft"
+            :unit-options="unitOptions ?? []"
+            :extra-edit-unit-option="extraEditUnitOption"
+            @toggle-done="toggleDone(node.id, node.is_done)"
+            @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
+            @toggle-select="toggleItemSelected(node.id)"
+            @start-edit="startEdit(node)"
+            @cancel-edit="cancelEdit"
+            @save-edit="saveEdit(node.id)"
+            @remove="removeItem(node.id)"
+            @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
+            @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
+            @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
+          />
+          <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
+            <li v-for="child in node.children" :key="child.id">
+              <ListItemRow
+                :item="child"
+                variant="checklist"
+                :marker="null"
+                :nest-button="null"
+                :reorderable="false"
+                :editable="viewMode === 'edit'"
+                :editing-id="editingItemId"
+                :bulk-edit-mode="bulkEditMode"
+                :selected="selectedItemIds.has(child.id)"
+                v-model:draft="editDraft"
+                :unit-options="unitOptions ?? []"
+                :extra-edit-unit-option="extraEditUnitOption"
+                @toggle-done="toggleDone(child.id, child.is_done)"
+                @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
+                @toggle-select="toggleItemSelected(child.id)"
+                @start-edit="startEdit(child)"
+                @cancel-edit="cancelEdit"
+                @save-edit="saveEdit(child.id)"
+                @remove="removeItem(child.id)"
+                @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
+                @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
+                @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
+              />
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </div>
     </template>
 
     <UModal v-model:open="duplicateConfirmOpen" title="Already on this list" :dismissible="!adding">
