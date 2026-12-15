@@ -5,6 +5,10 @@ export function useListControls<T>(
   filteredItems: Ref<T[]>,
   sorts: Record<string, SortDef<T>>,
   groups: Record<string, GroupDef<T>>,
+  // caller's previously-persisted choice, if any - ignored when it no
+  // longer names a real option (e.g. stale value from before an option was
+  // renamed/removed)
+  initial?: { sortBy?: string | null; groupBy?: string | null },
 ) {
   const sortOptions = Object.entries(sorts).map(([value, { label }]) => ({ value, label }))
   const groupOptions = [
@@ -12,8 +16,8 @@ export function useListControls<T>(
     ...Object.entries(groups).map(([value, { label }]) => ({ value, label })),
   ]
 
-  const sortBy = ref(sortOptions[0]?.value ?? '')
-  const groupBy = ref('none')
+  const sortBy = ref(initial?.sortBy && sorts[initial.sortBy] ? initial.sortBy : (sortOptions[0]?.value ?? ''))
+  const groupBy = ref(initial?.groupBy && groups[initial.groupBy] ? initial.groupBy : 'none')
 
   const sortedItems = computed(() => {
     const list = [...filteredItems.value]

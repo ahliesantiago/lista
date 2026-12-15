@@ -9,7 +9,20 @@ type Option = { id: string; name: string }
 type CategoryOption = { id: string; name: string; parent_id: string | null }
 
 const supabase = useSupabaseClient()
+const user = useSupabaseUser()
 const { data: space } = await useCurrentSpace()
+
+// follows the account across devices, same as primary_color already does -
+// there's no single list to hang this page's sort/group choice off of
+const { data: viewPrefs } = await useAsyncData('lists-view-prefs', async () => {
+  if (!user.value) return null
+  const { data } = await supabase
+    .from('users')
+    .select('lists_sort_by, lists_group_by')
+    .eq('id', user.value.sub)
+    .single()
+  return data
+})
 
 const { data: lists, refresh } = await useAsyncData('lists', async () => {
   const { data, error } = await supabase
@@ -116,7 +129,15 @@ const { sortBy, groupBy, sortOptions, groupOptions, sortedItems: visibleLists, g
         getKeys: (l) => (l.list_tags.length > 0 ? l.list_tags.map((lt) => lt.tags!.name) : ['Untagged']),
       },
     },
+    { sortBy: viewPrefs.value?.lists_sort_by, groupBy: viewPrefs.value?.lists_group_by },
   )
+
+watch(sortBy, (v) => {
+  if (user.value) supabase.from('users').update({ lists_sort_by: v }).eq('id', user.value.sub)
+})
+watch(groupBy, (v) => {
+  if (user.value) supabase.from('users').update({ lists_group_by: v }).eq('id', user.value.sub)
+})
 
 // custom order needs its own mutable local array - visibleLists is a
 // computed from useListControls and can't be a drag v-model target

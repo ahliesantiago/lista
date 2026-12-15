@@ -36,7 +36,7 @@ const { data: list } = await useAsyncData(`list-${listId}`, async () => {
   const { data, error } = await supabase
     .from('lists')
     .select(`
-      id, name, description, notes, status, move_done_to_bottom, list_type, scheduled_date,
+      id, name, description, notes, status, move_done_to_bottom, list_type, scheduled_date, sort_by, group_by,
       list_categories(categories(id, name, parent_id)),
       list_tags(tags(id, name))
     `)
@@ -213,9 +213,17 @@ const groupByOptions = [
   { value: 'category_subcategory', label: 'Category & Subcategory' },
   { value: 'tag', label: 'Tag' },
 ]
-const sortBy = ref<TreeSortBy>('custom')
-const groupBy = ref<TreeGroupBy>('none')
+const VALID_SORT_BY: TreeSortBy[] = ['custom', 'name-asc']
+const VALID_GROUP_BY: TreeGroupBy[] = ['none', 'category', 'category_subcategory', 'tag']
+const sortBy = ref<TreeSortBy>(
+  VALID_SORT_BY.includes(list.value?.sort_by as TreeSortBy) ? (list.value!.sort_by as TreeSortBy) : 'custom',
+)
+const groupBy = ref<TreeGroupBy>(
+  VALID_GROUP_BY.includes(list.value?.group_by as TreeGroupBy) ? (list.value!.group_by as TreeGroupBy) : 'none',
+)
 const moveDoneToBottom = ref(list.value?.move_done_to_bottom ?? false)
+watch(sortBy, (v) => saveListField({ sort_by: v }))
+watch(groupBy, (v) => saveListField({ group_by: v }))
 watch(moveDoneToBottom, (v) => saveListField({ move_done_to_bottom: v }))
 
 const { groupedTree, flatSortedTree, doneNodes, cancelledNodes } = useGroupedItemTree(

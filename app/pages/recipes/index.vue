@@ -11,8 +11,21 @@ const UNIT_FILTER_FIELDS = ['name_singular', 'name_plural', 'abbrev_singular', '
 const ITEM_FILTER_FIELDS = ['name', 'plural_name']
 
 const supabase = useSupabaseClient()
+const user = useSupabaseUser()
 const { data: space } = await useCurrentSpace()
 const { resolveItem } = useResolveMasterItem()
+
+// follows the account across devices, same as primary_color already does -
+// there's no single recipe to hang this page's sort/group choice off of
+const { data: viewPrefs } = await useAsyncData('recipes-view-prefs', async () => {
+  if (!user.value) return null
+  const { data } = await supabase
+    .from('users')
+    .select('recipes_sort_by, recipes_group_by')
+    .eq('id', user.value.sub)
+    .single()
+  return data
+})
 
 const { data: recipes, refresh } = await useAsyncData('recipes', async () => {
   const { data, error } = await supabase
@@ -128,7 +141,15 @@ const {
         r.recipe_tag_links.length > 0 ? r.recipe_tag_links.map((rt) => rt.recipe_tags!.name) : ['Untagged'],
     },
   },
+  { sortBy: viewPrefs.value?.recipes_sort_by, groupBy: viewPrefs.value?.recipes_group_by },
 )
+
+watch(sortBy, (v) => {
+  if (user.value) supabase.from('users').update({ recipes_sort_by: v }).eq('id', user.value.sub)
+})
+watch(groupBy, (v) => {
+  if (user.value) supabase.from('users').update({ recipes_group_by: v }).eq('id', user.value.sub)
+})
 
 const newName = ref('')
 const createError = ref('')
