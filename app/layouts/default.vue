@@ -54,8 +54,11 @@ const navLinks = [
   { to: '/trash', label: 'Trash', icon: 'i-lucide-trash-2' },
 ]
 
-const primaryMobileLinks = navLinks.filter((link) => ['/lists', '/recipes', '/items', '/household'].includes(link.to))
+// Household moved to the "More" slideover so the create button has room in
+// the middle of the bottom nav: Lists, Recipes, Create, Items, More
+const primaryMobileLinks = navLinks.filter((link) => ['/lists', '/recipes', '/items'].includes(link.to))
 const moreLinks = navLinks.filter((link) => !primaryMobileLinks.includes(link))
+const menuOpen = useCreateMenuOpen()
 
 const sidebarCollapsed = ref(true)
 const householdExpanded = ref(false)
@@ -69,7 +72,7 @@ watch(
   },
 )
 
-const scrollContainer = ref<HTMLElement | null>(null)
+const scrollContainer = useScrollContainer()
 watch(
   () => route.fullPath,
   () => {
@@ -208,35 +211,59 @@ useHead({
       </header>
 
       <div ref="scrollContainer" class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain">
-        <main class="flex-1 p-4" :class="user ? 'pb-20 sm:pb-4' : ''">
+        <main class="flex-1 p-4">
           <slot />
         </main>
-
-        <nav
-          v-if="user"
-          class="fixed inset-x-0 bottom-0 z-50 flex items-center justify-around border-t border-default bg-default py-1 sm:hidden"
-          style="padding-bottom: env(safe-area-inset-bottom)"
-        >
-          <NuxtLink
-            v-for="link in primaryMobileLinks"
-            :key="link.to"
-            :to="link.to"
-            class="flex flex-1 flex-col items-center gap-0.5 py-1.5 text-xs text-muted"
-            active-class="text-primary"
-          >
-            <UIcon :name="link.icon" class="size-5" />
-            {{ link.label }}
-          </NuxtLink>
-          <button
-            type="button"
-            class="flex flex-1 flex-col items-center gap-0.5 py-1.5 text-xs text-muted"
-            @click="mobileMoreOpen = true"
-          >
-            <UIcon name="i-lucide-more-horizontal" class="size-5" />
-            More
-          </button>
-        </nav>
       </div>
+
+      <!-- a normal flex sibling, not position:fixed - that's what makes the
+           scroll area's own height shrink to fit above it automatically,
+           instead of floating over the content/scrollbar and needing a
+           padding-bottom guess on <main> to avoid overlapping it -->
+      <nav
+        v-if="user"
+        class="flex shrink-0 items-center justify-around border-t border-default bg-default py-1 sm:hidden"
+        style="padding-bottom: env(safe-area-inset-bottom)"
+      >
+        <NuxtLink
+          v-for="link in primaryMobileLinks.slice(0, 2)"
+          :key="link.to"
+          :to="link.to"
+          class="flex flex-1 flex-col items-center gap-0.5 py-1.5 text-xs text-muted"
+          active-class="text-primary"
+        >
+          <UIcon :name="link.icon" class="size-5" />
+          {{ link.label }}
+        </NuxtLink>
+        <button
+          type="button"
+          class="flex flex-1 flex-col items-center gap-0.5 py-1 text-xs text-muted"
+          @click="menuOpen = !menuOpen"
+        >
+          <span class="bg-primary flex size-9 items-center justify-center rounded-full text-white shadow-md">
+            <UIcon :name="menuOpen ? 'i-lucide-x' : 'i-lucide-plus'" class="size-5" />
+          </span>
+          Create
+        </button>
+        <NuxtLink
+          v-for="link in primaryMobileLinks.slice(2)"
+          :key="link.to"
+          :to="link.to"
+          class="flex flex-1 flex-col items-center gap-0.5 py-1.5 text-xs text-muted"
+          active-class="text-primary"
+        >
+          <UIcon :name="link.icon" class="size-5" />
+          {{ link.label }}
+        </NuxtLink>
+        <button
+          type="button"
+          class="flex flex-1 flex-col items-center gap-0.5 py-1.5 text-xs text-muted"
+          @click="mobileMoreOpen = true"
+        >
+          <UIcon name="i-lucide-more-horizontal" class="size-5" />
+          More
+        </button>
+      </nav>
     </div>
 
     <USlideover v-model:open="mobileMoreOpen" title="More">

@@ -1741,5 +1741,7 @@ async function deleteList() {
         </div>
       </template>
     </UModal>
+
+    <ScrollToTopButton />
   </div>
 </template>

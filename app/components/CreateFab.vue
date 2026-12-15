@@ -34,7 +34,7 @@ watch(promptOpen, (open) => {
   if (!open) createFormOpen.value = false
 })
 
-const menuOpen = ref(false)
+const menuOpen = useCreateMenuOpen()
 
 function selectAction(onSelect: () => void) {
   menuOpen.value = false
@@ -79,10 +79,13 @@ async function submitPrompt() {
 </script>
 
 <template>
+  <!-- one shared popup for both breakpoints - centered above the mobile nav
+       on small screens (where the trigger button lives in that nav instead,
+       see default.vue), right-aligned above the floating trigger on larger
+       ones, which is the only thing that differs between them -->
   <div
     v-if="!createFormOpen"
-    class="fixed right-4 z-40 flex flex-col items-end gap-3"
-    style="bottom: calc(5rem + env(safe-area-inset-bottom))"
+    class="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-3 sm:inset-x-auto sm:right-8 sm:bottom-8 sm:items-end"
   >
     <div v-if="menuOpen" class="fixed inset-0 -z-10" @click="menuOpen = false" />
 
@@ -103,7 +106,7 @@ async function submitPrompt() {
     <UButton
       :icon="menuOpen ? 'i-lucide-x' : 'i-lucide-plus'"
       size="xl"
-      class="rounded-full shadow-lg transition-transform"
+      class="hidden rounded-full shadow-lg transition-transform sm:flex"
       @click="menuOpen = !menuOpen"
     />
   </div>
