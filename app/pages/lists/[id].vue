@@ -1176,7 +1176,7 @@ async function deleteList() {
     </template>
 
     <form
-      v-if="viewMode === 'edit' && list.list_type === 'checklist'"
+      v-if="list.list_type === 'checklist'"
       class="mb-6 flex flex-col gap-2 rounded border border-default p-3 sm:flex-row sm:flex-wrap sm:items-start"
       @submit.prevent="addItem"
       @paste="onChecklistNamePaste"
@@ -1242,7 +1242,7 @@ async function deleteList() {
     </form>
 
     <form
-      v-if="viewMode === 'edit' && list.list_type !== 'checklist'"
+      v-if="list.list_type !== 'checklist'"
       class="mb-6 flex gap-2"
       @submit.prevent="addPlainItem"
       @paste="onPlainNamePaste"
