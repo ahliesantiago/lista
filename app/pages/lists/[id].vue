@@ -617,7 +617,10 @@ async function confirmMergeDuplicate() {
   if (!existing || !pending) return
 
   adding.value = true
-  const newAmount = (existing.amount ?? 0) + (pending.amountValue ?? 0)
+  // an unset qty on the add form means "one more of these", not "zero more" -
+  // without this, confirming here either showed 0 (nothing existed yet) or
+  // silently left the existing quantity unchanged (something already did)
+  const newAmount = (existing.amount ?? 0) + (pending.amountValue ?? 1)
   const newUnitId = pending.unitIdValue ?? existing.unit?.id ?? null
 
   await supabase.from('list_items').update({ amount: newAmount, unit_id: newUnitId }).eq('id', existing.id)
@@ -729,6 +732,7 @@ type BulkDraftRow = { name: string; addToMasterList: boolean }
 const bulkReviewOpen = ref(false)
 const bulkDraftRows = ref<BulkDraftRow[]>([])
 const bulkSubmitting = ref(false)
+const toast = useToast()
 
 function matchFor(itemName: string) {
   const term = itemName.trim().toLowerCase()
@@ -754,12 +758,27 @@ async function submitBulkReview() {
   }
 
   bulkSubmitting.value = true
+  let skippedCount = 0
   try {
     const resolved: { name: string; itemId: string | null }[] = []
+    // same master item can only make sense once per list (see
+    // findNodeByItemId) - the single-item add flow confirms a merge via a
+    // modal, which isn't practical per-row here, so a bulk add just skips
+    // anything already on the list instead of creating a second row for it
+    const seenItemIds = new Set(
+      itemTree.value
+        .flatMap((p) => [p.item_id, ...p.children.map((c) => c.item_id)])
+        .filter((id): id is string => !!id),
+    )
     for (const row of rows) {
       const rowName = row.name.trim()
       const match = matchFor(rowName)
       if (match) {
+        if (seenItemIds.has(match.id)) {
+          skippedCount++
+          continue
+        }
+        seenItemIds.add(match.id)
         resolved.push({ name: match.name, itemId: match.id })
         continue
       }
@@ -771,11 +790,25 @@ async function submitBulkReview() {
           .single()
         if (data) {
           itemOptions.value.push({ id: data.id, name: data.name, item_categories: [], item_tags: [] })
+          seenItemIds.add(data.id)
           resolved.push({ name: data.name, itemId: data.id })
           continue
         }
       }
       resolved.push({ name: rowName, itemId: null })
+    }
+
+    if (resolved.length === 0) {
+      bulkReviewOpen.value = false
+      bulkDraftRows.value = []
+      if (skippedCount > 0) {
+        toast.add({
+          title: `${skippedCount} item${skippedCount === 1 ? '' : 's'} skipped`,
+          description: 'Already on this list.',
+          color: 'warning',
+        })
+      }
+      return
     }
 
     const baseIndex = itemTree.value.length
@@ -816,6 +849,12 @@ async function submitBulkReview() {
         item: { name: r.name, deleted_at: null, item_categories: optionMatch?.item_categories ?? [], item_tags: optionMatch?.item_tags ?? [] },
         children: [],
       })
+    })
+
+    toast.add({
+      title: `Added ${resolved.length} item${resolved.length === 1 ? '' : 's'}`,
+      description: skippedCount > 0 ? `${skippedCount} skipped - already on this list.` : undefined,
+      color: skippedCount > 0 ? 'warning' : 'success',
     })
   } finally {
     bulkSubmitting.value = false
@@ -916,6 +955,23 @@ function toggleSelectAll() {
   selectedItemIds.value = allItemsSelected.value ? new Set() : new Set(allItemIds.value)
 }
 
+const selectedItemNames = computed(() => {
+  const names: string[] = []
+  for (const parent of itemTree.value) {
+    if (selectedItemIds.value.has(parent.id)) names.push(parent.item?.name ?? parent.name)
+    for (const child of parent.children) {
+      if (selectedItemIds.value.has(child.id)) names.push(child.item?.name ?? child.name)
+    }
+  }
+  return names
+})
+
+const bulkDeleteConfirmOpen = ref(false)
+function openBulkDeleteConfirm() {
+  if (selectedItemIds.value.size === 0) return
+  bulkDeleteConfirmOpen.value = true
+}
+
 const bulkDeletingItems = ref(false)
 async function bulkDeleteItems() {
   if (bulkDeletingItems.value) return // already in flight - ignore a second click
@@ -945,6 +1001,7 @@ async function bulkDeleteItems() {
     }
   }
   selectedItemIds.value.clear()
+  bulkDeleteConfirmOpen.value = false
 }
 
 // --- edit item inline ---
@@ -1161,7 +1218,7 @@ async function deleteList() {
             color="error"
             :disabled="selectedItemIds.size === 0"
             :loading="bulkDeletingItems"
-            @click="bulkDeleteItems"
+            @click="openBulkDeleteConfirm"
           >
             Delete{{ selectedItemIds.size > 0 ? ` (${selectedItemIds.size})` : '' }}
           </UButton>
@@ -1703,10 +1760,7 @@ async function deleteList() {
                 {{ ' ' + duplicateExistingNode.unit.name_singular }}</span>).
             </template>
             <template v-else>.</template>
-            Add
-            <template v-if="duplicatePendingAdd.amountValue != null">{{ duplicatePendingAdd.amountValue }}</template>
-            <template v-else>it</template>
-            to the existing quantity?
+            Add {{ duplicatePendingAdd.amountValue ?? 1 }} to the existing quantity?
           </p>
           <div class="flex gap-2">
             <UButton :loading="adding" @click="confirmMergeDuplicate">Add to existing quantity</UButton>
@@ -1737,6 +1791,25 @@ async function deleteList() {
               Add {{ bulkDraftRows.length }} item{{ bulkDraftRows.length === 1 ? '' : 's' }}
             </UButton>
             <UButton variant="ghost" :disabled="bulkSubmitting" @click="bulkReviewOpen = false">Cancel</UButton>
+          </div>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="bulkDeleteConfirmOpen" title="Delete selected items?" :dismissible="!bulkDeletingItems">
+      <template #body>
+        <div class="flex flex-col gap-3">
+          <p class="text-sm">
+            This will delete {{ selectedItemNames.length }} item{{ selectedItemNames.length === 1 ? '' : 's' }}:
+          </p>
+          <ul class="max-h-48 list-inside list-disc overflow-y-auto text-sm">
+            <li v-for="(name, i) in selectedItemNames" :key="i">{{ name }}</li>
+          </ul>
+          <div class="flex gap-2">
+            <UButton color="error" :loading="bulkDeletingItems" @click="bulkDeleteItems">Delete</UButton>
+            <UButton variant="ghost" :disabled="bulkDeletingItems" @click="bulkDeleteConfirmOpen = false">
+              Cancel
+            </UButton>
           </div>
         </div>
       </template>

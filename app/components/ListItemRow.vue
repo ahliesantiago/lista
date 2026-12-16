@@ -143,6 +143,18 @@ const editUnitOptionsForAmount = computed(() => {
       <div class="flex min-w-0 flex-1 items-center gap-1">
         <label v-if="bulkEditMode" class="flex flex-1 items-center gap-3">
           <UCheckbox color="neutral" :model-value="selected" @update:model-value="emit('toggle-select')" />
+          <UIcon
+            v-if="variant === 'checklist' && item.item_id && linkedItemDeleted"
+            name="i-lucide-link-2-off"
+            class="text-warning size-3 shrink-0"
+            title="Linked item was deleted from the master list"
+          />
+          <UIcon
+            v-else-if="variant === 'checklist' && item.item_id"
+            name="i-lucide-link-2"
+            class="text-muted size-3 shrink-0"
+            title="Linked to the master item list"
+          />
           <span
             :class="{
               'text-muted line-through': variant === 'checklist' && (item.is_done || item.is_cancelled),
@@ -150,21 +162,10 @@ const editUnitOptionsForAmount = computed(() => {
             }"
           >
             {{ displayName }}
-            <UIcon
-              v-if="variant === 'checklist' && item.item_id && linkedItemDeleted"
-              name="i-lucide-link-2-off"
-              class="text-warning inline-block size-3"
-              title="Linked item was deleted from the master list"
-            />
-            <UIcon
-              v-else-if="variant === 'checklist' && item.item_id"
-              name="i-lucide-link-2"
-              class="text-muted inline-block size-3"
-              title="Linked to the master item list"
-            />
             <template v-if="variant === 'checklist'">
               <span v-if="item.amount != null" class="text-muted ml-1 text-sm">
-                ({{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>)
+                <template v-if="item.unit">({{ item.amount }} {{ unitLabel(item.unit, item.amount) }})</template>
+                <template v-else>(x{{ item.amount }})</template>
               </span>
               <span v-if="item.size" class="text-muted text-sm">({{ item.size }})</span>
               <span v-if="item.notes" class="text-muted block text-xs">{{ item.notes }}</span>
@@ -182,22 +183,23 @@ const editUnitOptionsForAmount = computed(() => {
 
         <label v-else class="flex flex-1 items-center gap-3">
           <UCheckbox color="primary" :model-value="item.is_done" @update:model-value="emit('toggle-done')" />
+          <UIcon
+            v-if="item.item_id && linkedItemDeleted"
+            name="i-lucide-link-2-off"
+            class="text-warning size-3 shrink-0"
+            title="Linked item was deleted from the master list"
+          />
+          <UIcon
+            v-else-if="item.item_id"
+            name="i-lucide-link-2"
+            class="text-muted size-3 shrink-0"
+            title="Linked to the master item list"
+          />
           <span :class="{ 'text-muted line-through': item.is_done || item.is_cancelled, italic: item.is_cancelled }">
             {{ displayName }}
-            <UIcon
-              v-if="item.item_id && linkedItemDeleted"
-              name="i-lucide-link-2-off"
-              class="text-warning inline-block size-3"
-              title="Linked item was deleted from the master list"
-            />
-            <UIcon
-              v-else-if="item.item_id"
-              name="i-lucide-link-2"
-              class="text-muted inline-block size-3"
-              title="Linked to the master item list"
-            />
             <span v-if="item.amount != null" class="text-muted ml-1 text-sm">
-              ({{ item.amount }}<span v-if="item.unit">{{ ' ' + unitLabel(item.unit, item.amount) }}</span>)
+              <template v-if="item.unit">({{ item.amount }} {{ unitLabel(item.unit, item.amount) }})</template>
+              <template v-else>(x{{ item.amount }})</template>
             </span>
             <span v-if="item.size" class="text-muted text-sm">({{ item.size }})</span>
             <span v-if="item.notes" class="text-muted block text-xs">{{ item.notes }}</span>
