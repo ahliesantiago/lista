@@ -92,6 +92,30 @@ const { data: allListItems } = await useAsyncData('trash-all-list-items', async 
 const listItemById = computed(() => new Map((allListItems.value ?? []).map((li) => [li.id, li])))
 
 const {
+  data: listCategories,
+  error: listCategoriesError,
+  refresh: refreshListCategories,
+} = await useAsyncData('trash-list-categories', async () => {
+  const { data, error } = await supabase
+    .from('list_categories')
+    .select('id, name, deleted_at, parent_id')
+    .not('deleted_at', 'is', null)
+    .order('deleted_at', { ascending: false })
+  if (error) throw error
+  return data
+})
+
+// same client-side id->name lookup used for the item-side categories -
+// avoids a self-join embed on a self-referencing FK, which PostgREST's
+// schema cache doesn't reliably pick up
+const { data: allListCategoryNames } = await useAsyncData('trash-all-list-category-names', async () => {
+  const { data, error } = await supabase.from('list_categories').select('id, name')
+  if (error) throw error
+  return data
+})
+const listCategoryNameById = computed(() => new Map((allListCategoryNames.value ?? []).map((c) => [c.id, c.name])))
+
+const {
   data: storageLocations,
   error: storageLocationsError,
   refresh: refreshStorageLocations,
@@ -303,6 +327,14 @@ const sections = computed(() => [
     },
   },
   {
+    label: 'List Categories',
+    table: 'list_categories',
+    rows: listCategories.value,
+    error: listCategoriesError.value,
+    display: (r: any) =>
+      `${r.name}${r.parent_id ? ' (sub of ' + (listCategoryNameById.value.get(r.parent_id) ?? '?') + ')' : ''}`,
+  },
+  {
     label: 'Storage Locations',
     table: 'storage_locations',
     rows: storageLocations.value,
@@ -379,6 +411,7 @@ async function refreshAll() {
     refreshItems(),
     refreshLists(),
     refreshListItems(),
+    refreshListCategories(),
     refreshStorageLocations(),
     refreshRooms(),
     refreshInventoryItems(),

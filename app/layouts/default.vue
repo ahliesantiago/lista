@@ -97,6 +97,7 @@ const pageTitles: Record<string, string> = {
   '/rooms': 'Storage',
   '/storage': 'Storage',
   '/recipe-categories': 'Recipe Categories',
+  '/list-categories': 'List Categories',
   '/trash': 'Trash',
   '/settings': 'Settings',
   '/login': 'Log in',

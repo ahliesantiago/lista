@@ -29,7 +29,7 @@ const { data: lists, refresh } = await useAsyncData('lists', async () => {
     .from('lists')
     .select(`
       id, name, status, created_at, sort_order, list_type, is_pinned, notes,
-      list_categories(categories(id, name, parent_id)),
+      list_category_links(list_categories(id, name, parent_id)),
       list_tags(tags(id, name)),
       list_items(id, name, is_done, sort_order, deleted_at)
     `)
@@ -40,9 +40,9 @@ const { data: lists, refresh } = await useAsyncData('lists', async () => {
 })
 type ListRow = NonNullable<typeof lists.value>[number]
 
-const { data: categoryOptions } = await useAsyncData('category-options', async () => {
+const { data: categoryOptions } = await useAsyncData('list-category-options', async () => {
   const { data, error } = await supabase
-    .from('categories')
+    .from('list_categories')
     .select('id, name, parent_id')
     .is('deleted_at', null)
     .order('name')
@@ -95,7 +95,7 @@ const filteredLists = computed(() => {
   let list = (lists.value ?? []).filter((l) => l.status === statusFilter.value && matchesTypeTab(l.list_type))
   if (filterCategories.value.length > 0) {
     const ids = new Set(filterCategories.value.map((c) => c.id))
-    list = list.filter((l) => l.list_categories.some((lc) => ids.has(lc.categories!.id)))
+    list = list.filter((l) => l.list_category_links.some((lc) => ids.has(lc.list_categories!.id)))
   }
   if (filterTags.value.length > 0) {
     const ids = new Set(filterTags.value.map((t) => t.id))
@@ -122,7 +122,8 @@ const { sortBy, groupBy, sortOptions, groupOptions, sortedItems: visibleLists, g
     {
       category: {
         label: 'Category',
-        getKeys: (l) => (l.list_categories.length > 0 ? l.list_categories.map((lc) => lc.categories!.name) : ['Uncategorized']),
+        getKeys: (l) =>
+          l.list_category_links.length > 0 ? l.list_category_links.map((lc) => lc.list_categories!.name) : ['Uncategorized'],
       },
       tag: {
         label: 'Tag',
@@ -217,6 +218,10 @@ async function deleteList(id: string) {
 
 <template>
   <div class="mx-auto max-w-4xl">
+    <div class="mb-4 flex justify-end">
+      <UButton to="/list-categories" variant="outline" size="sm">Manage list categories</UButton>
+    </div>
+
     <form class="mb-1 flex gap-2" @submit.prevent="createList">
       <UInput v-model="newName" placeholder="New list name" required class="flex-1" />
       <USelect v-model="newListType" :items="listTypeOptions" value-key="value" class="w-40" />

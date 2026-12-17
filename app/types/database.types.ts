@@ -1,4 +1,3 @@
-
 export type Json =
   | string
   | number
@@ -45,6 +44,7 @@ export type Database = {
           appliance_id: string
           storage_location_id: string
         }
+        ComputedFields: never
         Insert: {
           appliance_id: string
           storage_location_id: string
@@ -75,6 +75,7 @@ export type Database = {
           appliance_id: string
           room_id: string
         }
+        ComputedFields: never
         Insert: {
           appliance_id: string
           room_id: string
@@ -115,6 +116,7 @@ export type Database = {
           quantity: number
           space_id: string
         }
+        ComputedFields: never
         Insert: {
           brand?: string | null
           created_at?: string
@@ -163,6 +165,7 @@ export type Database = {
           parent_id: string | null
           space_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -213,6 +216,7 @@ export type Database = {
           quantity: number
           space_id: string
         }
+        ComputedFields: never
         Insert: {
           brand?: string | null
           created_at?: string
@@ -256,6 +260,7 @@ export type Database = {
           furniture_id: string
           storage_location_id: string
         }
+        ComputedFields: never
         Insert: {
           furniture_id: string
           storage_location_id: string
@@ -286,6 +291,7 @@ export type Database = {
           furniture_id: string
           room_id: string
         }
+        ComputedFields: never
         Insert: {
           furniture_id: string
           room_id: string
@@ -316,6 +322,7 @@ export type Database = {
           inventory_item_id: string
           storage_location_id: string
         }
+        ComputedFields: never
         Insert: {
           inventory_item_id: string
           storage_location_id: string
@@ -346,6 +353,7 @@ export type Database = {
           inventory_item_id: string
           room_id: string
         }
+        ComputedFields: never
         Insert: {
           inventory_item_id: string
           room_id: string
@@ -385,6 +393,7 @@ export type Database = {
           stock_status: string | null
           unit_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -442,6 +451,7 @@ export type Database = {
           is_primary_subcategory: boolean
           item_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           is_primary?: boolean
@@ -477,6 +487,7 @@ export type Database = {
           item_id: string
           tag_id: string
         }
+        ComputedFields: never
         Insert: {
           is_primary?: boolean
           item_id: string
@@ -509,6 +520,7 @@ export type Database = {
           item_id: string
           unit_id: string
         }
+        ComputedFields: never
         Insert: {
           item_id: string
           unit_id: string
@@ -549,6 +561,7 @@ export type Database = {
           space_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -596,9 +609,56 @@ export type Database = {
       }
       list_categories: {
         Row: {
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          name: string
+          parent_id: string | null
+          space_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: string
+          name: string
+          parent_id?: string | null
+          space_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: string
+          name?: string
+          parent_id?: string | null
+          space_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "list_categories_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "list_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "list_categories_space_id_fkey"
+            columns: ["space_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      list_category_links: {
+        Row: {
           category_id: string
           list_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           list_id: string
@@ -609,14 +669,14 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "list_categories_category_id_fkey"
+            foreignKeyName: "list_category_links_category_id_fkey"
             columns: ["category_id"]
             isOneToOne: false
-            referencedRelation: "categories"
+            referencedRelation: "list_categories"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "list_categories_list_id_fkey"
+            foreignKeyName: "list_category_links_list_id_fkey"
             columns: ["list_id"]
             isOneToOne: false
             referencedRelation: "lists"
@@ -633,6 +693,7 @@ export type Database = {
           recipe_id: string | null
           unit_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -679,6 +740,7 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           id: string
+          is_cancelled: boolean
           is_done: boolean
           item_id: string | null
           list_id: string
@@ -689,11 +751,13 @@ export type Database = {
           sort_order: number
           unit_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           created_at?: string
           deleted_at?: string | null
           id?: string
+          is_cancelled?: boolean
           is_done?: boolean
           item_id?: string | null
           list_id: string
@@ -709,6 +773,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           id?: string
+          is_cancelled?: boolean
           is_done?: boolean
           item_id?: string | null
           list_id?: string
@@ -755,6 +820,7 @@ export type Database = {
           list_id: string
           tag_id: string
         }
+        ComputedFields: never
         Insert: {
           list_id: string
           tag_id: string
@@ -786,26 +852,35 @@ export type Database = {
           created_by: string | null
           deleted_at: string | null
           description: string | null
+          group_by: string | null
           id: string
+          is_pinned: boolean
           list_type: string
           move_done_to_bottom: boolean
           name: string
           notes: string | null
+          scheduled_date: string | null
+          sort_by: string | null
           sort_order: number
           space_id: string
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
           description?: string | null
+          group_by?: string | null
           id?: string
+          is_pinned?: boolean
           list_type?: string
           move_done_to_bottom?: boolean
           name: string
           notes?: string | null
+          scheduled_date?: string | null
+          sort_by?: string | null
           sort_order?: number
           space_id: string
           status?: string
@@ -816,11 +891,15 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           description?: string | null
+          group_by?: string | null
           id?: string
+          is_pinned?: boolean
           list_type?: string
           move_done_to_bottom?: boolean
           name?: string
           notes?: string | null
+          scheduled_date?: string | null
+          sort_by?: string | null
           sort_order?: number
           space_id?: string
           status?: string
@@ -829,6 +908,58 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "lists_space_id_fkey"
+            columns: ["space_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meal_plans: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          is_cooked: boolean
+          meal_slot: string | null
+          notes: string | null
+          planned_date: string
+          recipe_id: string | null
+          space_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_cooked?: boolean
+          meal_slot?: string | null
+          notes?: string | null
+          planned_date: string
+          recipe_id?: string | null
+          space_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_cooked?: boolean
+          meal_slot?: string | null
+          notes?: string | null
+          planned_date?: string
+          recipe_id?: string | null
+          space_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meal_plans_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meal_plans_space_id_fkey"
             columns: ["space_id"]
             isOneToOne: false
             referencedRelation: "spaces"
@@ -846,6 +977,7 @@ export type Database = {
           parent_id: string | null
           space_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -886,6 +1018,7 @@ export type Database = {
           category_id: string
           recipe_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           recipe_id: string
@@ -919,6 +1052,7 @@ export type Database = {
           item_id: string | null
           recipe_id: string
         }
+        ComputedFields: never
         Insert: {
           appliance_id?: string | null
           furniture_id?: string | null
@@ -969,6 +1103,7 @@ export type Database = {
           item_id: string
           recipe_ingredient_id: string
         }
+        ComputedFields: never
         Insert: {
           item_id: string
           recipe_ingredient_id: string
@@ -1006,6 +1141,7 @@ export type Database = {
           sort_order: number
           unit_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1060,6 +1196,7 @@ export type Database = {
           recipe_id: string
           step_number: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1089,6 +1226,7 @@ export type Database = {
           recipe_id: string
           tag_id: string
         }
+        ComputedFields: never
         Insert: {
           recipe_id: string
           tag_id: string
@@ -1123,6 +1261,7 @@ export type Database = {
           name: string
           space_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1168,6 +1307,7 @@ export type Database = {
           total_time_minutes: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cook_time_minutes?: number | null
           created_at?: string
@@ -1224,6 +1364,7 @@ export type Database = {
           notes: string | null
           space_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1260,6 +1401,7 @@ export type Database = {
           space_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1291,6 +1433,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1316,6 +1459,7 @@ export type Database = {
           room_id: string | null
           space_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1362,6 +1506,7 @@ export type Database = {
           name: string
           space_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1397,6 +1542,7 @@ export type Database = {
           space_id: string
           to_unit_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           factor: number
@@ -1450,6 +1596,7 @@ export type Database = {
           space_id: string
           unit_type: string
         }
+        ComputedFields: never
         Insert: {
           abbrev_plural?: string | null
           abbrev_singular?: string | null
@@ -1488,17 +1635,26 @@ export type Database = {
         Row: {
           avatar_url: string | null
           id: string
+          lists_group_by: string | null
+          lists_sort_by: string | null
           preferred_name: string | null
           primary_color: string | null
+          recipes_group_by: string | null
+          recipes_sort_by: string | null
           updated_at: string | null
           username: string
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           id: string
+          lists_group_by?: string | null
+          lists_sort_by?: string | null
           preferred_name?: string | null
           primary_color?: string | null
+          recipes_group_by?: string | null
+          recipes_sort_by?: string | null
           updated_at?: string | null
           username: string
           website?: string | null
@@ -1506,8 +1662,12 @@ export type Database = {
         Update: {
           avatar_url?: string | null
           id?: string
+          lists_group_by?: string | null
+          lists_sort_by?: string | null
           preferred_name?: string | null
           primary_color?: string | null
+          recipes_group_by?: string | null
+          recipes_sort_by?: string | null
           updated_at?: string | null
           username?: string
           website?: string | null
@@ -1519,7 +1679,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      my_space_ids: { Args: never; Returns: string[] }
+      my_space_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
       resolve_login_email: { Args: { identifier: string }; Returns: string }
     }
     Enums: {

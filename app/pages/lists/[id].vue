@@ -37,7 +37,7 @@ const { data: list } = await useAsyncData(`list-${listId}`, async () => {
     .from('lists')
     .select(`
       id, name, description, notes, status, move_done_to_bottom, list_type, scheduled_date, sort_by, group_by,
-      list_categories(categories(id, name, parent_id)),
+      list_category_links(list_categories(id, name, parent_id)),
       list_tags(tags(id, name))
     `)
     .eq('id', listId)
@@ -238,7 +238,7 @@ const cancelledSectionOpen = ref(true)
 
 function groupParentName(groupName: string): string | null {
   if (groupBy.value !== 'category_subcategory') return null
-  return parentCategoryNameFor(categoryOptions.value ?? [], groupName)
+  return parentCategoryNameFor(itemCategoryOptions.value ?? [], groupName)
 }
 
 // top-level done/cancelled nodes are pulled into one shared section each
@@ -302,9 +302,22 @@ const { data: unitOptions } = await useAsyncData('unit-options', async () => {
   return data as UnitOption[]
 })
 
-const { data: categoryOptions } = await useAsyncData('category-options', async () => {
+// the shared items taxonomy - only used to resolve a "Category & Subcategory"
+// grouped item's parent name (groupParentName above); the list's own
+// category/subcategory assignment below uses its own dedicated taxonomy
+const { data: itemCategoryOptions } = await useAsyncData('category-options', async () => {
   const { data, error } = await supabase
     .from('categories')
+    .select('id, name, parent_id')
+    .is('deleted_at', null)
+    .order('name')
+  if (error) throw error
+  return data as CategoryOption[]
+})
+
+const { data: categoryOptions } = await useAsyncData('list-category-options', async () => {
+  const { data, error } = await supabase
+    .from('list_categories')
     .select('id, name, parent_id')
     .is('deleted_at', null)
     .order('name')
@@ -342,7 +355,7 @@ function clearScheduledDate() {
 
 const viewMode = ref<'view' | 'edit'>(route.query.new === '1' ? 'edit' : 'view')
 
-const linkedCategories = list.value?.list_categories.map((lc) => lc.categories!) ?? []
+const linkedCategories = list.value?.list_category_links.map((lc) => lc.list_categories!) ?? []
 const MAX_CATEGORIES = 2
 const MAX_SUBCATEGORIES = 2
 const selectedCategories = ref<CategoryOption[]>(linkedCategories.filter((c) => !c.parent_id))
@@ -387,10 +400,10 @@ watch(selectedCategories, async (newVal, oldVal) => {
   const added = newVal.filter((c) => !oldVal.some((o) => o.id === c.id))
   const removed = oldVal.filter((o) => !newVal.some((c) => c.id === o.id))
   if (added.length > 0) {
-    await supabase.from('list_categories').insert(added.map((c) => ({ list_id: listId, category_id: c.id })))
+    await supabase.from('list_category_links').insert(added.map((c) => ({ list_id: listId, category_id: c.id })))
   }
   for (const r of removed) {
-    await supabase.from('list_categories').delete().eq('list_id', listId).eq('category_id', r.id)
+    await supabase.from('list_category_links').delete().eq('list_id', listId).eq('category_id', r.id)
   }
 })
 
@@ -402,10 +415,10 @@ watch(selectedSubcategories, async (newVal, oldVal) => {
   const added = newVal.filter((c) => !oldVal.some((o) => o.id === c.id))
   const removed = oldVal.filter((o) => !newVal.some((c) => c.id === o.id))
   if (added.length > 0) {
-    await supabase.from('list_categories').insert(added.map((c) => ({ list_id: listId, category_id: c.id })))
+    await supabase.from('list_category_links').insert(added.map((c) => ({ list_id: listId, category_id: c.id })))
   }
   for (const r of removed) {
-    await supabase.from('list_categories').delete().eq('list_id', listId).eq('category_id', r.id)
+    await supabase.from('list_category_links').delete().eq('list_id', listId).eq('category_id', r.id)
   }
 })
 
@@ -421,7 +434,7 @@ watch(listTags, async (newVal, oldVal) => {
 })
 
 const { onCreateCategoryOption, onCreateSubcategoryOption } = useCategoryCreation(
-  'categories',
+  'list_categories',
   space,
   categoryOptions,
   selectedCategories,

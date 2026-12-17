@@ -1,11 +1,12 @@
 type CategoryOption = { id: string; name: string; parent_id: string | null }
 type Space = { id: string } | null | undefined
 
-// shared by items/lists (against the shared `categories` table) and recipes
-// (against the dedicated `recipe_categories` table) - the only thing that
-// differs between those is which table to write to
+// shared by items (against the shared `categories` table), lists (against
+// the dedicated `list_categories` table), and recipes (against the
+// dedicated `recipe_categories` table) - the only thing that differs
+// between those is which table to write to
 export function useCategoryCreation(
-  table: 'categories' | 'recipe_categories',
+  table: 'categories' | 'list_categories' | 'recipe_categories',
   space: Ref<Space>,
   categoryOptions: Ref<CategoryOption[] | undefined | null>,
   selectedCategories: Ref<CategoryOption[]>,

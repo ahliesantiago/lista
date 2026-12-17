@@ -6,7 +6,7 @@ type ListRow = {
   list_type: string
   is_pinned: boolean
   notes: string | null
-  list_categories: { categories: { id: string; name: string; parent_id: string | null } | null }[]
+  list_category_links: { list_categories: { id: string; name: string; parent_id: string | null } | null }[]
   list_tags: { tags: { id: string; name: string } | null }[]
   list_items: { id: string; name: string; is_done: boolean; sort_order: number; deleted_at: string | null }[]
 }
@@ -53,13 +53,13 @@ const PREVIEW_LIMIT = 5
         {{ typeLabel }}
       </UBadge>
       <UBadge
-        v-for="lc in list.list_categories"
-        :key="lc.categories!.id"
+        v-for="lc in list.list_category_links"
+        :key="lc.list_categories!.id"
         size="sm"
-        :variant="lc.categories!.parent_id ? 'subtle' : 'solid'"
+        :variant="lc.list_categories!.parent_id ? 'subtle' : 'solid'"
         class="ml-2"
       >
-        {{ lc.categories!.name }}
+        {{ lc.list_categories!.name }}
       </UBadge>
       <UBadge v-for="t in list.list_tags" :key="t.tags!.id" size="sm" variant="outline" class="ml-2">
         {{ t.tags!.name }}
@@ -89,15 +89,15 @@ const PREVIEW_LIMIT = 5
   <div v-else class="flex flex-col rounded border border-default p-4">
     <NuxtLink :to="`/lists/${list.id}`" class="flex flex-1 flex-col gap-2">
       <span class="font-medium">{{ list.name }}</span>
-      <div v-if="showTypeBadge || list.list_categories.length > 0 || list.list_tags.length > 0" class="flex flex-wrap gap-1">
+      <div v-if="showTypeBadge || list.list_category_links.length > 0 || list.list_tags.length > 0" class="flex flex-wrap gap-1">
         <UBadge v-if="showTypeBadge" size="sm" variant="subtle" :color="typeColor">{{ typeLabel }}</UBadge>
         <UBadge
-          v-for="lc in list.list_categories"
-          :key="lc.categories!.id"
+          v-for="lc in list.list_category_links"
+          :key="lc.list_categories!.id"
           size="sm"
-          :variant="lc.categories!.parent_id ? 'subtle' : 'solid'"
+          :variant="lc.list_categories!.parent_id ? 'subtle' : 'solid'"
         >
-          {{ lc.categories!.name }}
+          {{ lc.list_categories!.name }}
         </UBadge>
         <UBadge v-for="t in list.list_tags" :key="t.tags!.id" size="sm" variant="outline">{{ t.tags!.name }}</UBadge>
       </div>
