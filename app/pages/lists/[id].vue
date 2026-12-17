@@ -226,12 +226,8 @@ watch(sortBy, (v) => saveListField({ sort_by: v }))
 watch(groupBy, (v) => saveListField({ group_by: v }))
 watch(moveDoneToBottom, (v) => saveListField({ move_done_to_bottom: v }))
 
-const { groupedTree, flatSortedTree, doneNodes, cancelledNodes } = useGroupedItemTree(
-  itemTree,
-  sortBy,
-  groupBy,
-  moveDoneToBottom,
-)
+const { groupedTree, flatSortedTree, doneNodes, cancelledNodes, groupedDoneNodes, groupedCancelledNodes } =
+  useGroupedItemTree(itemTree, sortBy, groupBy, moveDoneToBottom)
 
 const doneSectionOpen = ref(true)
 const cancelledSectionOpen = ref(true)
@@ -1637,62 +1633,133 @@ async function deleteList() {
         <UIcon :name="doneSectionOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
         Done ({{ doneNodes.length }})
       </button>
-      <ul v-if="doneSectionOpen" class="flex flex-col gap-2">
-        <li v-for="node in doneNodes" :key="node.id">
-          <ListItemRow
-            :item="node"
-            variant="checklist"
-            :marker="null"
-            :nest-button="null"
-            :reorderable="false"
-            :editing-id="editingItemId"
-            :bulk-edit-mode="bulkEditMode"
-            :selected="selectedItemIds.has(node.id)"
-            v-model:draft="editDraft"
-            @create-unit="onCreateEditDraftUnit"
-            :unit-options="unitOptions ?? []"
-            :extra-edit-unit-option="extraEditUnitOption"
-            @toggle-done="toggleDone(node.id, node.is_done)"
-            @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
-            @toggle-select="toggleItemSelected(node.id)"
-            @start-edit="startEdit(node)"
-            @cancel-edit="cancelEdit"
-            @save-edit="saveEdit(node.id)"
-            @remove="removeItem(node.id)"
-            @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
-            @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
-            @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
-          />
-          <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
-            <li v-for="child in node.children" :key="child.id">
-              <ListItemRow
-                :item="child"
-                variant="checklist"
-                :marker="null"
-                :nest-button="null"
-                :reorderable="false"
-                :editing-id="editingItemId"
-                :bulk-edit-mode="bulkEditMode"
-                :selected="selectedItemIds.has(child.id)"
-                v-model:draft="editDraft"
-                @create-unit="onCreateEditDraftUnit"
-                :unit-options="unitOptions ?? []"
-                :extra-edit-unit-option="extraEditUnitOption"
-                @toggle-done="toggleDone(child.id, child.is_done)"
-                @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
-                @toggle-select="toggleItemSelected(child.id)"
-                @start-edit="startEdit(child)"
-                @cancel-edit="cancelEdit"
-                @save-edit="saveEdit(child.id)"
-                @remove="removeItem(child.id)"
-                @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
-                @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
-                @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
-              />
-            </li>
-          </ul>
-        </li>
-      </ul>
+      <template v-if="doneSectionOpen">
+        <template v-if="groupedDoneNodes">
+          <div v-for="[groupName, nodes] in groupedDoneNodes" :key="groupName" class="mb-3">
+            <p v-if="groupParentName(groupName)" class="text-muted text-xs leading-tight">
+              {{ groupParentName(groupName) }}
+            </p>
+            <h3
+              class="mb-1 font-semibold text-muted"
+              :class="groupParentName(groupName) ? 'border-default border-l-2 pl-2 text-xs' : 'text-sm'"
+            >
+              {{ groupName }}
+            </h3>
+            <ul class="flex flex-col gap-2">
+              <li v-for="node in nodes" :key="node.id">
+                <ListItemRow
+                  :item="node"
+                  variant="checklist"
+                  :marker="null"
+                  :nest-button="null"
+                  :reorderable="false"
+                  :editing-id="editingItemId"
+                  :bulk-edit-mode="bulkEditMode"
+                  :selected="selectedItemIds.has(node.id)"
+                  v-model:draft="editDraft"
+                  @create-unit="onCreateEditDraftUnit"
+                  :unit-options="unitOptions ?? []"
+                  :extra-edit-unit-option="extraEditUnitOption"
+                  @toggle-done="toggleDone(node.id, node.is_done)"
+                  @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
+                  @toggle-select="toggleItemSelected(node.id)"
+                  @start-edit="startEdit(node)"
+                  @cancel-edit="cancelEdit"
+                  @save-edit="saveEdit(node.id)"
+                  @remove="removeItem(node.id)"
+                  @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
+                  @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
+                  @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
+                />
+                <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
+                  <li v-for="child in node.children" :key="child.id">
+                    <ListItemRow
+                      :item="child"
+                      variant="checklist"
+                      :marker="null"
+                      :nest-button="null"
+                      :reorderable="false"
+                      :editing-id="editingItemId"
+                      :bulk-edit-mode="bulkEditMode"
+                      :selected="selectedItemIds.has(child.id)"
+                      v-model:draft="editDraft"
+                      @create-unit="onCreateEditDraftUnit"
+                      :unit-options="unitOptions ?? []"
+                      :extra-edit-unit-option="extraEditUnitOption"
+                      @toggle-done="toggleDone(child.id, child.is_done)"
+                      @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
+                      @toggle-select="toggleItemSelected(child.id)"
+                      @start-edit="startEdit(child)"
+                      @cancel-edit="cancelEdit"
+                      @save-edit="saveEdit(child.id)"
+                      @remove="removeItem(child.id)"
+                      @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
+                      @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
+                      @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
+                    />
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </template>
+        <ul v-else class="flex flex-col gap-2">
+          <li v-for="node in doneNodes" :key="node.id">
+            <ListItemRow
+              :item="node"
+              variant="checklist"
+              :marker="null"
+              :nest-button="null"
+              :reorderable="false"
+              :editing-id="editingItemId"
+              :bulk-edit-mode="bulkEditMode"
+              :selected="selectedItemIds.has(node.id)"
+              v-model:draft="editDraft"
+              @create-unit="onCreateEditDraftUnit"
+              :unit-options="unitOptions ?? []"
+              :extra-edit-unit-option="extraEditUnitOption"
+              @toggle-done="toggleDone(node.id, node.is_done)"
+              @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
+              @toggle-select="toggleItemSelected(node.id)"
+              @start-edit="startEdit(node)"
+              @cancel-edit="cancelEdit"
+              @save-edit="saveEdit(node.id)"
+              @remove="removeItem(node.id)"
+              @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
+              @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
+              @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
+            />
+            <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
+              <li v-for="child in node.children" :key="child.id">
+                <ListItemRow
+                  :item="child"
+                  variant="checklist"
+                  :marker="null"
+                  :nest-button="null"
+                  :reorderable="false"
+                  :editing-id="editingItemId"
+                  :bulk-edit-mode="bulkEditMode"
+                  :selected="selectedItemIds.has(child.id)"
+                  v-model:draft="editDraft"
+                  @create-unit="onCreateEditDraftUnit"
+                  :unit-options="unitOptions ?? []"
+                  :extra-edit-unit-option="extraEditUnitOption"
+                  @toggle-done="toggleDone(child.id, child.is_done)"
+                  @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
+                  @toggle-select="toggleItemSelected(child.id)"
+                  @start-edit="startEdit(child)"
+                  @cancel-edit="cancelEdit"
+                  @save-edit="saveEdit(child.id)"
+                  @remove="removeItem(child.id)"
+                  @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
+                  @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
+                  @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
+                />
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </template>
     </div>
 
     <div v-if="cancelledNodes.length > 0" class="mb-4">
@@ -1704,62 +1771,133 @@ async function deleteList() {
         <UIcon :name="cancelledSectionOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4" />
         Cancelled / Not Needed ({{ cancelledNodes.length }})
       </button>
-      <ul v-if="cancelledSectionOpen" class="flex flex-col gap-2">
-        <li v-for="node in cancelledNodes" :key="node.id">
-          <ListItemRow
-            :item="node"
-            variant="checklist"
-            :marker="null"
-            :nest-button="null"
-            :reorderable="false"
-            :editing-id="editingItemId"
-            :bulk-edit-mode="bulkEditMode"
-            :selected="selectedItemIds.has(node.id)"
-            v-model:draft="editDraft"
-            @create-unit="onCreateEditDraftUnit"
-            :unit-options="unitOptions ?? []"
-            :extra-edit-unit-option="extraEditUnitOption"
-            @toggle-done="toggleDone(node.id, node.is_done)"
-            @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
-            @toggle-select="toggleItemSelected(node.id)"
-            @start-edit="startEdit(node)"
-            @cancel-edit="cancelEdit"
-            @save-edit="saveEdit(node.id)"
-            @remove="removeItem(node.id)"
-            @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
-            @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
-            @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
-          />
-          <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
-            <li v-for="child in node.children" :key="child.id">
-              <ListItemRow
-                :item="child"
-                variant="checklist"
-                :marker="null"
-                :nest-button="null"
-                :reorderable="false"
-                :editing-id="editingItemId"
-                :bulk-edit-mode="bulkEditMode"
-                :selected="selectedItemIds.has(child.id)"
-                v-model:draft="editDraft"
-                @create-unit="onCreateEditDraftUnit"
-                :unit-options="unitOptions ?? []"
-                :extra-edit-unit-option="extraEditUnitOption"
-                @toggle-done="toggleDone(child.id, child.is_done)"
-                @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
-                @toggle-select="toggleItemSelected(child.id)"
-                @start-edit="startEdit(child)"
-                @cancel-edit="cancelEdit"
-                @save-edit="saveEdit(child.id)"
-                @remove="removeItem(child.id)"
-                @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
-                @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
-                @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
-              />
-            </li>
-          </ul>
-        </li>
-      </ul>
+      <template v-if="cancelledSectionOpen">
+        <template v-if="groupedCancelledNodes">
+          <div v-for="[groupName, nodes] in groupedCancelledNodes" :key="groupName" class="mb-3">
+            <p v-if="groupParentName(groupName)" class="text-muted text-xs leading-tight">
+              {{ groupParentName(groupName) }}
+            </p>
+            <h3
+              class="mb-1 font-semibold text-muted"
+              :class="groupParentName(groupName) ? 'border-default border-l-2 pl-2 text-xs' : 'text-sm'"
+            >
+              {{ groupName }}
+            </h3>
+            <ul class="flex flex-col gap-2">
+              <li v-for="node in nodes" :key="node.id">
+                <ListItemRow
+                  :item="node"
+                  variant="checklist"
+                  :marker="null"
+                  :nest-button="null"
+                  :reorderable="false"
+                  :editing-id="editingItemId"
+                  :bulk-edit-mode="bulkEditMode"
+                  :selected="selectedItemIds.has(node.id)"
+                  v-model:draft="editDraft"
+                  @create-unit="onCreateEditDraftUnit"
+                  :unit-options="unitOptions ?? []"
+                  :extra-edit-unit-option="extraEditUnitOption"
+                  @toggle-done="toggleDone(node.id, node.is_done)"
+                  @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
+                  @toggle-select="toggleItemSelected(node.id)"
+                  @start-edit="startEdit(node)"
+                  @cancel-edit="cancelEdit"
+                  @save-edit="saveEdit(node.id)"
+                  @remove="removeItem(node.id)"
+                  @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
+                  @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
+                  @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
+                />
+                <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
+                  <li v-for="child in node.children" :key="child.id">
+                    <ListItemRow
+                      :item="child"
+                      variant="checklist"
+                      :marker="null"
+                      :nest-button="null"
+                      :reorderable="false"
+                      :editing-id="editingItemId"
+                      :bulk-edit-mode="bulkEditMode"
+                      :selected="selectedItemIds.has(child.id)"
+                      v-model:draft="editDraft"
+                      @create-unit="onCreateEditDraftUnit"
+                      :unit-options="unitOptions ?? []"
+                      :extra-edit-unit-option="extraEditUnitOption"
+                      @toggle-done="toggleDone(child.id, child.is_done)"
+                      @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
+                      @toggle-select="toggleItemSelected(child.id)"
+                      @start-edit="startEdit(child)"
+                      @cancel-edit="cancelEdit"
+                      @save-edit="saveEdit(child.id)"
+                      @remove="removeItem(child.id)"
+                      @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
+                      @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
+                      @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
+                    />
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </template>
+        <ul v-else class="flex flex-col gap-2">
+          <li v-for="node in cancelledNodes" :key="node.id">
+            <ListItemRow
+              :item="node"
+              variant="checklist"
+              :marker="null"
+              :nest-button="null"
+              :reorderable="false"
+              :editing-id="editingItemId"
+              :bulk-edit-mode="bulkEditMode"
+              :selected="selectedItemIds.has(node.id)"
+              v-model:draft="editDraft"
+              @create-unit="onCreateEditDraftUnit"
+              :unit-options="unitOptions ?? []"
+              :extra-edit-unit-option="extraEditUnitOption"
+              @toggle-done="toggleDone(node.id, node.is_done)"
+              @toggle-cancelled="toggleCancelled(node.id, node.is_cancelled)"
+              @toggle-select="toggleItemSelected(node.id)"
+              @start-edit="startEdit(node)"
+              @cancel-edit="cancelEdit"
+              @save-edit="saveEdit(node.id)"
+              @remove="removeItem(node.id)"
+              @switch-category="(categoryId) => setPrimaryCategory(node.item_id, categoryId)"
+              @switch-subcategory="(categoryId) => setPrimarySubcategory(node.item_id, categoryId)"
+              @switch-tag="(tagId) => setPrimaryTag(node.item_id, tagId)"
+            />
+            <ul v-if="node.children.length > 0" class="ml-6 mt-2 flex flex-col gap-2">
+              <li v-for="child in node.children" :key="child.id">
+                <ListItemRow
+                  :item="child"
+                  variant="checklist"
+                  :marker="null"
+                  :nest-button="null"
+                  :reorderable="false"
+                  :editing-id="editingItemId"
+                  :bulk-edit-mode="bulkEditMode"
+                  :selected="selectedItemIds.has(child.id)"
+                  v-model:draft="editDraft"
+                  @create-unit="onCreateEditDraftUnit"
+                  :unit-options="unitOptions ?? []"
+                  :extra-edit-unit-option="extraEditUnitOption"
+                  @toggle-done="toggleDone(child.id, child.is_done)"
+                  @toggle-cancelled="toggleCancelled(child.id, child.is_cancelled)"
+                  @toggle-select="toggleItemSelected(child.id)"
+                  @start-edit="startEdit(child)"
+                  @cancel-edit="cancelEdit"
+                  @save-edit="saveEdit(child.id)"
+                  @remove="removeItem(child.id)"
+                  @switch-category="(categoryId) => setPrimaryCategory(child.item_id, categoryId)"
+                  @switch-subcategory="(categoryId) => setPrimarySubcategory(child.item_id, categoryId)"
+                  @switch-tag="(tagId) => setPrimaryTag(child.item_id, tagId)"
+                />
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </template>
     </div>
     </template>
 

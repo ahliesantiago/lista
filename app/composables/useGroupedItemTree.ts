@@ -55,19 +55,36 @@ export function useGroupedItemTree<
   const doneNodes = computed(() => (moveDoneToBottom.value ? displayNodes.value.filter((n) => n.is_done && !n.is_cancelled) : []))
   const cancelledNodes = computed(() => (moveDoneToBottom.value ? displayNodes.value.filter((n) => n.is_cancelled) : []))
 
-  const groupedTree = computed(() => {
+  // shared by groupedTree below and the done/cancelled sections - the done
+  // and cancelled sections are pulled out of the normal grouped flow (see
+  // doneNodes/cancelledNodes above), but when a grouping is active they
+  // should still be broken into the same category/subcategory/tag groups
+  // rather than dumped into one flat list
+  function groupNodes(nodes: TNode[]): [string, TNode[]][] | null {
     if (groupBy.value === 'none') return null
     const buckets = new Map<string, TNode[]>()
-    for (const node of pendingDisplayNodes.value) {
+    for (const node of nodes) {
       for (const key of groupKeys(node)) {
         if (!buckets.has(key)) buckets.set(key, [])
         buckets.get(key)!.push(node)
       }
     }
     return [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-  })
+  }
+
+  const groupedTree = computed(() => groupNodes(pendingDisplayNodes.value))
+  const groupedDoneNodes = computed(() => groupNodes(doneNodes.value))
+  const groupedCancelledNodes = computed(() => groupNodes(cancelledNodes.value))
 
   const flatSortedTree = computed(() => (groupBy.value === 'none' ? pendingDisplayNodes.value : null))
 
-  return { displayNodes, groupedTree, flatSortedTree, doneNodes, cancelledNodes }
+  return {
+    displayNodes,
+    groupedTree,
+    flatSortedTree,
+    doneNodes,
+    cancelledNodes,
+    groupedDoneNodes,
+    groupedCancelledNodes,
+  }
 }
