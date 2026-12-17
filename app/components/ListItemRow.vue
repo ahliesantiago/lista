@@ -24,6 +24,8 @@ type ItemRow = {
   item: {
     name: string
     deleted_at: string | null
+    notes: string | null
+    aka: string | null
     item_categories: {
       is_primary: boolean
       is_primary_subcategory: boolean
@@ -143,18 +145,26 @@ const editUnitOptionsForAmount = computed(() => {
       <div class="flex min-w-0 flex-1 items-center gap-1">
         <label v-if="bulkEditMode" class="flex flex-1 items-center gap-3">
           <UCheckbox color="neutral" :model-value="selected" @update:model-value="emit('toggle-select')" />
-          <UIcon
-            v-if="variant === 'checklist' && item.item_id && linkedItemDeleted"
-            name="i-lucide-link-2-off"
-            class="text-warning size-3 shrink-0"
-            title="Linked item was deleted from the master list"
-          />
-          <UIcon
-            v-else-if="variant === 'checklist' && item.item_id"
-            name="i-lucide-link-2"
-            class="text-muted size-3 shrink-0"
-            title="Linked to the master item list"
-          />
+          <div v-if="variant === 'checklist' && (item.item_id || item.item?.notes)" class="flex flex-col items-center gap-0.5">
+            <UIcon
+              v-if="item.item_id && linkedItemDeleted"
+              name="i-lucide-link-2-off"
+              class="text-warning size-3 shrink-0"
+              title="Linked item was deleted from the master list"
+            />
+            <UIcon
+              v-else-if="item.item_id"
+              name="i-lucide-link-2"
+              class="text-muted size-3 shrink-0"
+              title="Linked to the master item list"
+            />
+            <UIcon
+              v-if="item.item?.notes"
+              name="i-lucide-sticky-note"
+              class="text-muted size-3 shrink-0"
+              :title="item.item.notes"
+            />
+          </div>
           <span
             :class="{
               'text-muted line-through': variant === 'checklist' && (item.is_done || item.is_cancelled),
@@ -163,6 +173,7 @@ const editUnitOptionsForAmount = computed(() => {
           >
             {{ displayName }}
             <template v-if="variant === 'checklist'">
+              <span v-if="item.item?.aka" class="text-muted ml-1 text-sm">({{ item.item.aka }})</span>
               <span v-if="item.amount != null" class="text-muted ml-1 text-sm">
                 <template v-if="item.unit">({{ item.amount }} {{ unitLabel(item.unit, item.amount) }})</template>
                 <template v-else>(x{{ item.amount }})</template>
@@ -183,20 +194,29 @@ const editUnitOptionsForAmount = computed(() => {
 
         <label v-else class="flex flex-1 items-center gap-3">
           <UCheckbox color="primary" :model-value="item.is_done" @update:model-value="emit('toggle-done')" />
-          <UIcon
-            v-if="item.item_id && linkedItemDeleted"
-            name="i-lucide-link-2-off"
-            class="text-warning size-3 shrink-0"
-            title="Linked item was deleted from the master list"
-          />
-          <UIcon
-            v-else-if="item.item_id"
-            name="i-lucide-link-2"
-            class="text-muted size-3 shrink-0"
-            title="Linked to the master item list"
-          />
+          <div v-if="item.item_id || item.item?.notes" class="flex flex-col items-center gap-0.5">
+            <UIcon
+              v-if="item.item_id && linkedItemDeleted"
+              name="i-lucide-link-2-off"
+              class="text-warning size-3 shrink-0"
+              title="Linked item was deleted from the master list"
+            />
+            <UIcon
+              v-else-if="item.item_id"
+              name="i-lucide-link-2"
+              class="text-muted size-3 shrink-0"
+              title="Linked to the master item list"
+            />
+            <UIcon
+              v-if="item.item?.notes"
+              name="i-lucide-sticky-note"
+              class="text-muted size-3 shrink-0"
+              :title="item.item.notes"
+            />
+          </div>
           <span :class="{ 'text-muted line-through': item.is_done || item.is_cancelled, italic: item.is_cancelled }">
             {{ displayName }}
+            <span v-if="item.item?.aka" class="text-muted ml-1 text-sm">({{ item.item.aka }})</span>
             <span v-if="item.amount != null" class="text-muted ml-1 text-sm">
               <template v-if="item.unit">({{ item.amount }} {{ unitLabel(item.unit, item.amount) }})</template>
               <template v-else>(x{{ item.amount }})</template>

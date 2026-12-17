@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type Option = { id: string; name: string; plural_name?: string | null }
+type Option = { id: string; name: string; plural_name?: string | null; aka?: string | null }
 type UnitOption = {
   id: string
   name_singular: string
@@ -8,7 +8,7 @@ type UnitOption = {
   abbrev_plural: string | null
 }
 const UNIT_FILTER_FIELDS = ['name_singular', 'name_plural', 'abbrev_singular', 'abbrev_plural']
-const ITEM_FILTER_FIELDS = ['name', 'plural_name']
+const ITEM_FILTER_FIELDS = ['name', 'plural_name', 'aka']
 
 const supabase = useSupabaseClient()
 const user = useSupabaseUser()
@@ -45,7 +45,7 @@ const itemOptions = ref<Option[]>([])
 const { data: itemOptionsInitial } = await useAsyncData('item-options', async () => {
   const { data, error } = await supabase
     .from('items')
-    .select('id, name, plural_name')
+    .select('id, name, plural_name, aka')
     .is('deleted_at', null)
     .order('name')
   if (error) throw error

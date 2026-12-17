@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import draggable from 'vuedraggable'
 
-type Option = { id: string; name: string; plural_name?: string | null }
+type Option = { id: string; name: string; plural_name?: string | null; aka?: string | null }
 type EquipmentSource = 'item' | 'appliance' | 'furniture'
 type EquipmentOption = { id: string; name: string; source: EquipmentSource }
 type CategoryOption = { id: string; name: string; parent_id: string | null }
@@ -13,7 +13,7 @@ type UnitOption = {
   abbrev_plural: string | null
 }
 const UNIT_FILTER_FIELDS = ['name_singular', 'name_plural', 'abbrev_singular', 'abbrev_plural']
-const ITEM_FILTER_FIELDS = ['name', 'plural_name']
+const ITEM_FILTER_FIELDS = ['name', 'plural_name', 'aka']
 const MAX_CATEGORIES = 2
 const MAX_SUBCATEGORIES = 2
 
@@ -130,7 +130,7 @@ const itemOptions = ref<Option[]>([])
 const { data: itemOptionsInitial } = await useAsyncData('item-options', async () => {
   const { data, error } = await supabase
     .from('items')
-    .select('id, name, plural_name')
+    .select('id, name, plural_name, aka')
     .is('deleted_at', null)
     .order('name')
   if (error) throw error

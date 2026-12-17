@@ -1,11 +1,11 @@
 <script setup lang="ts">
 const props = defineProps<{ kind: 'pantry' | 'household' }>()
 
-type Option = { id: string; name: string; plural_name?: string | null }
+type Option = { id: string; name: string; plural_name?: string | null; aka?: string | null }
 type CategoryOption = { id: string; name: string; parent_id: string | null }
 type UnitOption = { id: string; name_singular: string; name_plural: string }
 const UNIT_FILTER_FIELDS = ['name_singular', 'name_plural']
-const ITEM_FILTER_FIELDS = ['name', 'plural_name']
+const ITEM_FILTER_FIELDS = ['name', 'plural_name', 'aka']
 const MAX_LOCATIONS = 2
 const MAX_ROOMS = 2
 
@@ -78,7 +78,7 @@ const itemOptions = ref<Option[]>([])
 const { data: itemOptionsInitial } = await useAsyncData('item-options', async () => {
   const { data, error } = await supabase
     .from('items')
-    .select('id, name, plural_name')
+    .select('id, name, plural_name, aka')
     .is('deleted_at', null)
     .order('name')
   if (error) throw error

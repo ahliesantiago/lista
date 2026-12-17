@@ -19,7 +19,7 @@ const { data: items, error: itemsError, refresh } = await useAsyncData('items', 
   const { data, error } = await supabase
     .from('items')
     .select(`
-      id, name, plural_name, price, notes, is_equipment,
+      id, name, plural_name, aka, price, notes, is_equipment,
       item_categories(is_primary, is_primary_subcategory, categories(id, name, parent_id)),
       default_unit:units!items_default_unit_id_fkey(id, name_singular),
       item_tags(is_primary, tags(id, name)),
@@ -76,7 +76,10 @@ const filteredItems = computed(() => {
   if (searchTerm.value.trim()) {
     const term = searchTerm.value.trim().toLowerCase()
     list = list.filter(
-      (item) => item.name.toLowerCase().includes(term) || item.plural_name?.toLowerCase().includes(term),
+      (item) =>
+        item.name.toLowerCase().includes(term) ||
+        item.plural_name?.toLowerCase().includes(term) ||
+        item.aka?.toLowerCase().includes(term),
     )
   }
   if (filterCategories.value.length > 0) {
@@ -356,6 +359,7 @@ onUnmounted(() => {
 
 const name = ref('')
 const pluralName = ref('')
+const aka = ref('')
 const price = ref<number | null>(null)
 const notes = ref('')
 const isEquipment = ref(false)
@@ -432,6 +436,7 @@ function resetForm() {
   editingId.value = null
   name.value = ''
   pluralName.value = ''
+  aka.value = ''
   price.value = null
   notes.value = ''
   isEquipment.value = false
@@ -460,6 +465,7 @@ function openEdit(item: NonNullable<typeof items.value>[number]) {
   editingId.value = item.id
   name.value = item.name
   pluralName.value = item.plural_name ?? ''
+  aka.value = item.aka ?? ''
   price.value = item.price
   notes.value = item.notes ?? ''
   isEquipment.value = item.is_equipment
@@ -503,6 +509,7 @@ async function save() {
     space_id: space.value.id,
     name: isNew ? capitalizeFirst(name.value.trim()) : name.value.trim(),
     plural_name: pluralName.value.trim() ? (isNew ? capitalizeFirst(pluralName.value.trim()) : pluralName.value.trim()) : null,
+    aka: aka.value.trim() ? (isNew ? capitalizeFirst(aka.value.trim()) : aka.value.trim()) : null,
     default_unit_id: defaultUnitId.value,
     price: price.value,
     notes: notes.value.trim() || null,
@@ -806,6 +813,7 @@ async function applyBulkCategory() {
               />
               <div>
                 <span class="font-medium">{{ item.name }}</span>
+                <span v-if="item.aka" class="text-muted ml-1 text-sm">({{ item.aka }})</span>
                 <span v-if="item.price != null" class="text-muted ml-2 text-sm">${{ item.price }}</span>
                 <UChip
                   v-for="ic in item.item_categories.filter((c) => !c.categories?.parent_id)"
@@ -892,6 +900,7 @@ async function applyBulkCategory() {
           />
           <div>
             <span class="font-medium">{{ item.name }}</span>
+            <span v-if="item.aka" class="text-muted ml-1 text-sm">({{ item.aka }})</span>
             <span v-if="item.price != null" class="text-muted ml-2 text-sm">${{ item.price }}</span>
             <UChip
               v-for="ic in item.item_categories.filter((c) => !c.categories?.parent_id)"
@@ -970,6 +979,10 @@ async function applyBulkCategory() {
 
           <UFormField label="Plural Name" hint="Optional">
             <UInput v-model="pluralName" class="w-full" />
+          </UFormField>
+
+          <UFormField label="Also Known As" hint="Optional - alternate name">
+            <UInput v-model="aka" class="w-full" />
           </UFormField>
 
           <UFormField label="Categories" hint="Optional, up to 2">

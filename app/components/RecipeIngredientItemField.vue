@@ -2,8 +2,8 @@
 // An ingredient's linked item is read-only (name + status badge) once it's
 // either an existing master item or has been explicitly confirmed as a new
 // one - the pencil re-opens the picker.
-type Option = { id: string; name: string; plural_name?: string | null }
-const ITEM_FILTER_FIELDS = ['name', 'plural_name']
+type Option = { id: string; name: string; plural_name?: string | null; aka?: string | null }
+const ITEM_FILTER_FIELDS = ['name', 'plural_name', 'aka']
 
 defineProps<{ itemOptions: Option[] }>()
 

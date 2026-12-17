@@ -1,6 +1,6 @@
 <script setup lang="ts">
-type Option = { id: string; name: string; plural_name?: string | null }
-const ITEM_FILTER_FIELDS = ['name', 'plural_name']
+type Option = { id: string; name: string; plural_name?: string | null; aka?: string | null }
+const ITEM_FILTER_FIELDS = ['name', 'plural_name', 'aka']
 
 const props = defineProps<{
   itemOptions: Option[]
@@ -18,7 +18,7 @@ const searchTerm = ref('')
 const hasExactMatch = computed(() => {
   const term = searchTerm.value.trim().toLowerCase()
   if (!term) return false
-  return props.itemOptions.some((o) => o.name.toLowerCase() === term)
+  return props.itemOptions.some((o) => o.name.toLowerCase() === term || o.aka?.toLowerCase() === term)
 })
 const createItemConfig = computed(() => (hasExactMatch.value ? false : { when: 'always' as const, position: 'bottom' as const }))
 
